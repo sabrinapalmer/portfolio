@@ -104,6 +104,16 @@ const projects: Project[] = [
     },
   },
   {
+    title: "Divvy",
+    description:
+      "A sliding number puzzle I made where the math is **division**: when one tile divides its neighbor, they " +
+      "become the quotient, and matching tiles vanish. Primes are the stubborn ones. Swipe or use arrow keys.",
+    tags: ["JavaScript", "CSS Animation", "Browser Game"],
+    type: "games",
+    date: "2026-11-29",
+    links: { demo: "/divvy" },
+  },
+  {
     title: "Stonemoth",
     description:
       'Created for Ludum Dare Game Jam 56 with the theme "Tiny Creatures". Working alongside ' +
@@ -179,7 +189,7 @@ const sections: { type: Project["type"]; label: string; blurb: string }[] = [
   { type: "web", label: "Websites", blurb: "Sites and shops I run or built" },
   { type: "apps", label: "Apps", blurb: "Things you can install and use daily" },
   { type: "tools", label: "Tools", blurb: "Free tools for money, music and fitness" },
-  { type: "games", label: "Games", blurb: "Game jam entries" },
+  { type: "games", label: "Games", blurb: "Play one here, plus my game jam entries" },
 ];
 
 const filterLabels: Record<string, string> = {

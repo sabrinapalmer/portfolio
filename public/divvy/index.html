@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Divvy · Sabrina Palmer</title>
+<meta name="description" content="A sliding number puzzle built on division. When one tile divides another, they become the quotient. Keep the board from filling up.">
+<meta name="theme-color" content="#fbf7f1">
+<link rel="icon" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#fbf7f1; --card:#ffffff; --ink:#1d1a17; --muted:#6c655c; --line:#e9e1d6;
+  --board:#efe5d8; --cellbg:#f8f1e8;
+  --accent:#ff5c8a; --accent2:#ffb347; --accent3:#4fc1b5; --accent4:#7c6cff;
+  --shadow:0 6px 24px rgba(40,30,20,.08);
+  --size:min(92vw, 460px, calc(100svh - 250px));
+  --gap:calc(var(--size) * .028);
+  --cell:calc((var(--size) - var(--gap) * 5) / 4);
+  --speed:120ms;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#171412; --card:#221e1b; --ink:#f3ede6; --muted:#a79d92; --line:#352f2a;
+         --board:#2a2420; --cellbg:#332c27; --shadow:0 6px 24px rgba(0,0,0,.35); }
+}
+@media (prefers-reduced-motion: reduce){ :root{ --speed:0ms; } }
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.4 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+.wrap{width:var(--size);min-width:280px;margin:0 auto;padding:18px 0 40px}
+.home{display:inline-block;font-size:14px;color:var(--accent4);text-decoration:none;opacity:.85;margin-bottom:6px}
+.home:hover{opacity:1}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
+h1{margin:0;font-size:clamp(44px,13vw,62px);line-height:1;letter-spacing:-.03em;font-weight:800}
+h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2),var(--accent3),var(--accent4),var(--accent));
+  -webkit-background-clip:text;background-clip:text;color:transparent;background-size:300% 100%;animation:shift 10s linear infinite}
+@keyframes shift{to{background-position:300% 0}}
+.scores{display:flex;gap:8px}
+.score{position:relative;min-width:72px;padding:6px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);
+  box-shadow:var(--shadow);text-align:center}
+.score small{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.score b{font-size:20px;font-variant-numeric:tabular-nums}
+.plus{position:absolute;left:0;right:0;top:26px;font-weight:800;color:var(--accent);pointer-events:none;
+  animation:float 700ms ease-out forwards}
+@keyframes float{to{transform:translateY(-34px);opacity:0}}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.lvl{font-size:14px;color:var(--muted);line-height:1.3}
+.lvl b{color:var(--ink)}
+.btns{display:flex;gap:8px}
+button{white-space:nowrap;font:inherit;font-weight:700;font-size:14px;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;
+  background:var(--ink);color:var(--bg);transition:transform .15s,opacity .15s}
+button:hover{transform:translateY(-1px)}
+button:active{transform:scale(.96)}
+button.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.4;cursor:default;transform:none}
+@media (max-width:420px){ .lvl{font-size:13px} button{padding:9px 13px} }
+.board{position:relative;width:var(--size);height:var(--size);min-width:280px;min-height:280px;padding:var(--gap);
+  border-radius:calc(var(--gap) * 2);background:var(--board);box-shadow:var(--shadow);
+  touch-action:none;user-select:none;-webkit-user-select:none}
+.cells{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);height:100%}
+.cells div{border-radius:calc(var(--gap) * 1.2);background:var(--cellbg)}
+.tiles{position:absolute;inset:var(--gap)}
+.tile,.poof{position:absolute;left:0;top:0;width:var(--cell);height:var(--cell);
+  transform:translate(calc(var(--x) * (var(--cell) + var(--gap))), calc(var(--y) * (var(--cell) + var(--gap))))}
+.tile{transition:transform var(--speed) ease-in-out;z-index:1}
+.tile i{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;font-style:normal;
+  border-radius:calc(var(--gap) * 1.2);background:var(--t);color:var(--c,#fff);box-shadow:0 3px 0 rgba(0,0,0,.08)}
+.tile b{font-weight:800;font-size:calc(var(--cell) * .4);line-height:1;letter-spacing:-.03em}
+.tile.d3 b{font-size:calc(var(--cell) * .32)}
+.tile.d4 b{font-size:calc(var(--cell) * .26)}
+.tile small{font-size:calc(var(--cell) * .13);font-weight:700;opacity:.75;margin-top:calc(var(--cell) * .05);letter-spacing:.02em}
+.tile.prime i{box-shadow:inset 0 0 0 calc(var(--gap) * .45) rgba(122,90,0,.28), 0 3px 0 rgba(0,0,0,.08)}
+.tile.new i{animation:appear 180ms ease var(--speed) backwards}
+.tile.merged{z-index:2}
+.tile.merged i{animation:pop 200ms ease var(--speed) backwards}
+@keyframes appear{from{transform:scale(0);opacity:0}}
+@keyframes pop{0%{transform:scale(0)}50%{transform:scale(1.18)}100%{transform:scale(1)}}
+.poof{z-index:3;pointer-events:none;display:flex;align-items:center;justify-content:center}
+.poof::before{content:"";width:60%;height:60%;border-radius:50%;
+  background:radial-gradient(circle,#fff 0 20%,var(--accent2) 21% 40%,var(--accent) 41% 55%,transparent 56%);
+  animation:poof 420ms ease-out var(--speed) both}
+@keyframes poof{0%{transform:scale(.2);opacity:0}30%{opacity:1}100%{transform:scale(1.7);opacity:0}}
+.overlay{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  border-radius:inherit;background:color-mix(in srgb, var(--bg) 86%, transparent);backdrop-filter:blur(2px);text-align:center;padding:22px;
+  animation:fade 300ms ease}
+.overlay.on{display:flex}
+.overlay h2{margin:0;font-size:clamp(26px,7.5vw,38px);letter-spacing:-.02em}
+.overlay p{margin:0;color:var(--muted);max-width:34ch}
+.overlay ul{margin:0;padding:0;list-style:none;text-align:left;font-size:15px;max-width:32ch}
+.overlay li{margin:5px 0}
+.overlay .btns{flex-wrap:wrap;justify-content:center;margin-top:4px}
+@keyframes fade{from{opacity:0}}
+.how{margin-top:16px;color:var(--muted);font-size:14px;text-align:center}
+.how a{color:var(--accent4);cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:20;padding:10px 18px;border-radius:999px;
+  background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;box-shadow:var(--shadow);animation:toast 2.2s ease forwards;pointer-events:none}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-10px)}12%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+.confetti{position:fixed;top:-12px;width:9px;height:14px;border-radius:2px;pointer-events:none;z-index:10;animation:drop linear forwards}
+@keyframes drop{to{transform:translateY(105vh) rotate(720deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="home" href="/">← sabrinapalmer.com</a>
+  <header>
+    <h1><span>Divvy</span></h1>
+    <div class="scores">
+      <div class="score" id="scoreBox"><small>Score</small><b id="score">0</b></div>
+      <div class="score"><small>Best</small><b id="best">0</b></div>
+    </div>
+  </header>
+  <div class="bar">
+    <div class="lvl" id="lvl"></div>
+    <div class="btns">
+      <button class="alt" id="undo" disabled title="Undo last move (U)">Undo</button>
+      <button id="newGame">New game</button>
+    </div>
+  </div>
+  <div class="board" id="board" aria-label="Divvy game board">
+    <div class="cells"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle"></h2>
+      <div id="ovBody"></div>
+      <div class="btns" id="ovBtns"></div>
+    </div>
+  </div>
+  <p class="how">Swipe or use arrow keys. When a tile divides its neighbor, they become the answer. <a id="rules">How to play</a></p>
+</div>
+<script>
+(() => {
+  const N = 4, KEY = "spDivvy", MOVES_PER_LEVEL = 20;
+  // Tile color by how many prime factors it has. Primes (1 factor) are the stubborn ones.
+  const COLORS = [null, ["#fff1b8","#7a5a00"], ["#ffd3b0","#7a4520"], ["#ffb347"], ["#ff8f5c"], ["#ff5c8a"], ["#7c6cff"]];
+  const $ = (id) => document.getElementById(id);
+  const tilesEl = $("tiles"), scoreEl = $("score"), bestEl = $("best"), undoBtn = $("undo"), lvlEl = $("lvl");
+  document.querySelector(".cells").innerHTML = "<div></div>".repeat(N * N);
+  const speed = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--speed")) || 0;
+
+  let grid, score, best = 0, moves = 0, over = false, history = null, nextId = 1, seenRules = false;
+
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } },
+    set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} },
+  };
+
+  function factors(n) {
+    const out = [];
+    for (let p = 2; p * p <= n; p++) while (n % p === 0) { out.push(p); n /= p; }
+    if (n > 1) out.push(n);
+    return out;
+  }
+
+  // Difficulty: more primes and bigger products as you go.
+  function levelInfo() {
+    const level = 1 + Math.floor(moves / MOVES_PER_LEVEL);
+    const primes = level >= 4 ? [2, 3, 5, 7] : level >= 3 ? [2, 3, 5] : [2, 3];
+    const maxFactors = level >= 4 ? 4 : level >= 2 ? 3 : 2;
+    // From level 3 a second tile sometimes drops in; from level 6 always.
+    const spawns = level >= 6 ? 2 : level >= 3 && Math.random() < 0.15 * (level - 2) ? 2 : 1;
+    return { level, primes, maxFactors, spawns };
+  }
+  function renderLevel() {
+    const { level, primes } = levelInfo();
+    lvlEl.innerHTML = "Level <b>" + level + "</b> · primes " + primes.join(", ");
+  }
+  function randomValue() {
+    const { primes, maxFactors } = levelInfo();
+    const weights = { 2: 4, 3: 3, 5: 2, 7: 1 };
+    const pool = primes.flatMap((p) => Array(weights[p]).fill(p));
+    const k = 1 + Math.floor(Math.random() * maxFactors);
+    let v = 1;
+    for (let i = 0; i < k; i++) v *= pool[Math.floor(Math.random() * pool.length)];
+    return v;
+  }
+
+  const empty = () => Array.from({ length: N }, () => Array(N).fill(null));
+  const values = () => grid.map((row) => row.map((t) => (t ? t.value : 0)));
+
+  function makeEl(t, cls) {
+    const el = document.createElement("div");
+    el.className = "tile " + (cls || "");
+    const i = document.createElement("i");
+    i.innerHTML = "<b></b><small></small>";
+    el.appendChild(i);
+    t.el = el;
+    const f = factors(t.value);
+    const [bg, fg] = COLORS[Math.min(f.length, COLORS.length - 1)];
+    const digits = String(t.value).length;
+    if (digits >= 3) el.classList.add("d" + Math.min(digits, 4));
+    if (f.length === 1) el.classList.add("prime");
+    el.style.setProperty("--t", bg);
+    el.style.setProperty("--c", fg || "#fff");
+    i.firstChild.textContent = t.value;
+    i.lastChild.textContent = f.length > 1 ? f.join("·") : "prime";
+    place(t);
+    tilesEl.appendChild(el);
+  }
+  function place(t) {
+    t.el.style.setProperty("--x", t.c);
+    t.el.style.setProperty("--y", t.r);
+  }
+  function poof(r, c) {
+    const p = document.createElement("div");
+    p.className = "poof";
+    p.style.setProperty("--x", c); p.style.setProperty("--y", r);
+    tilesEl.appendChild(p);
+    setTimeout(() => p.remove(), speed() + 450);
+  }
+
+  function addRandom() {
+    const free = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!grid[r][c]) free.push([r, c]);
+    if (!free.length) return;
+    const [r, c] = free[Math.floor(Math.random() * free.length)];
+    const t = { value: randomValue(), r, c };
+    grid[r][c] = t;
+    makeEl(t, "new");
+  }
+
+  function load(vals, s) {
+    tilesEl.innerHTML = "";
+    grid = empty();
+    vals.forEach((row, r) => row.forEach((v, c) => {
+      if (v) { const t = { value: v, r, c }; grid[r][c] = t; makeEl(t); }
+    }));
+    setScore(s);
+    renderLevel();
+  }
+
+  function setScore(s, gained) {
+    score = s;
+    scoreEl.textContent = score;
+    if (score > best) { best = score; bestEl.textContent = best; }
+    if (gained) {
+      const p = document.createElement("div");
+      p.className = "plus"; p.textContent = "+" + gained;
+      $("scoreBox").appendChild(p);
+      setTimeout(() => p.remove(), 700);
+    }
+  }
+
+  const save = () => store.set({ grid: values(), score, best, moves, seenRules });
+
+  function newGame() {
+    history = null; over = false; moves = 0;
+    hideOverlay();
+    load(empty().map((r) => r.map(() => 0)), 0);
+    for (let i = 0; i < 3; i++) addRandom();
+    undoBtn.disabled = true;
+    save();
+  }
+
+  const DIRS = { left: [0, -1], right: [0, 1], up: [-1, 0], down: [1, 0] };
+  const divides = (a, b) => a % b === 0 || b % a === 0;
+
+  function move(dir) {
+    if (over || overlay.classList.contains("on")) return;
+    const [dr, dc] = DIRS[dir];
+    const rows = [...Array(N).keys()], cols = [...Array(N).keys()];
+    if (dr === 1) rows.reverse();
+    if (dc === 1) cols.reverse();
+
+    const before = { grid: values(), score, moves };
+    const levelBefore = levelInfo().level;
+    const usedAt = new Set();
+    let moved = false, gained = 0, vanished = 0;
+
+    for (const r of rows) for (const c of cols) {
+      const t = grid[r][c];
+      if (!t) continue;
+      let nr = r, nc = c;
+      while (true) {
+        const tr = nr + dr, tc = nc + dc;
+        if (tr < 0 || tr >= N || tc < 0 || tc >= N) break;
+        const other = grid[tr][tc];
+        if (!other) { nr = tr; nc = tc; continue; }
+        const key = tr * N + tc;
+        if (!usedAt.has(key) && divides(t.value, other.value)) {
+          // Both tiles slide together, then become big ÷ small. A quotient of 1 disappears.
+          grid[r][c] = null;
+          t.r = tr; t.c = tc; place(t);
+          const big = Math.max(t.value, other.value), q = big / Math.min(t.value, other.value);
+          const a = t.el, b = other.el;
+          setTimeout(() => { a.remove(); b.remove(); }, speed());
+          if (q === 1) {
+            grid[tr][tc] = null;
+            poof(tr, tc);
+            gained += big * 2;
+            vanished++;
+          } else {
+            const fresh = { value: q, r: tr, c: tc };
+            grid[tr][tc] = fresh;
+            makeEl(fresh, "merged");
+            gained += big;
+          }
+          usedAt.add(key);
+          moved = true;
+          nr = null;
+        }
+        break;
+      }
+      if (nr !== null && (nr !== r || nc !== c)) {
+        grid[r][c] = null; grid[nr][nc] = t; t.r = nr; t.c = nc; place(t);
+        moved = true;
+      }
+    }
+
+    if (!moved) return;
+    history = before;
+    undoBtn.disabled = false;
+    moves++;
+
+    const cleared = !grid.flat().some(Boolean);
+    if (cleared) {
+      const bonus = 50 * levelInfo().level;
+      gained += bonus;
+      setTimeout(() => { toast("Board cleared! +" + bonus); confetti(); }, 250);
+    }
+    setScore(score + gained, gained);
+    const drops = cleared ? 2 : levelInfo().spawns;
+    for (let i = 0; i < drops; i++) addRandom();
+
+    const lvl = levelInfo();
+    renderLevel();
+    if (lvl.level > levelBefore) {
+      const msg = { 3: " · 5s join in, more drops", 4: " · 7s join in", 6: " · two tiles per move" }[lvl.level] || "";
+      toast("Level " + lvl.level + msg);
+    }
+
+    if (!canMove()) {
+      over = true;
+      setTimeout(showOver, 450);
+    }
+    save();
+  }
+
+  function canMove() {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const t = grid[r][c];
+      if (!t) return true;
+      if (c + 1 < N && grid[r][c + 1] && divides(t.value, grid[r][c + 1].value)) return true;
+      if (r + 1 < N && grid[r + 1][c] && divides(t.value, grid[r + 1][c].value)) return true;
+    }
+    return false;
+  }
+
+  function undo() {
+    if (!history) return;
+    over = false;
+    hideOverlay();
+    moves = history.moves;
+    load(history.grid, history.score);
+    history = null;
+    undoBtn.disabled = true;
+    save();
+  }
+
+  // Overlays and messages
+  const overlay = $("overlay");
+  function showOverlay(title, html, buttons) {
+    $("ovTitle").textContent = title;
+    $("ovBody").innerHTML = html;
+    const box = $("ovBtns");
+    box.innerHTML = "";
+    buttons.forEach(([label, fn, alt]) => {
+      const b = document.createElement("button");
+      b.textContent = label; if (alt) b.className = "alt";
+      b.onclick = fn; box.appendChild(b);
+    });
+    overlay.classList.add("on");
+  }
+  function hideOverlay() { overlay.classList.remove("on"); }
+  function showRules() {
+    showOverlay("How to play",
+      "<ul><li>Slide all tiles with a swipe or arrow keys.</li>" +
+      "<li>When a tile hits one it <b>divides</b>, they turn into the answer: 12 and 3 make 4.</li>" +
+      "<li>Equal tiles divide to 1 and <b>disappear</b> (double points).</li>" +
+      "<li>Primes only split with a copy of themselves. Don't let them pile up.</li>" +
+      "<li>New tiles drop in every move, and more as levels go up. Clear the whole board for a bonus.</li></ul>",
+      [["Play", () => { seenRules = true; save(); hideOverlay(); if (over) showOver(); }]]);
+  }
+  function showOver() {
+    showOverlay("Board's full",
+      "<p>Final score " + score + (score >= best && score > 0 ? " — a new best!" : ".") + " You reached level " + levelInfo().level + ".</p>",
+      [["Play again", newGame], ...(history ? [["Undo", undo, true]] : [])]);
+  }
+  function toast(text) {
+    document.querySelectorAll(".toast").forEach((t) => t.remove());
+    const t = document.createElement("div");
+    t.className = "toast"; t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 2300);
+  }
+  function confetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const colors = ["#ff5c8a", "#ffb347", "#4fc1b5", "#7c6cff", "#ffe066"];
+    for (let i = 0; i < 80; i++) {
+      const p = document.createElement("div");
+      p.className = "confetti";
+      p.style.left = Math.random() * 100 + "vw";
+      p.style.background = colors[i % colors.length];
+      p.style.animationDuration = 1.6 + Math.random() * 1.6 + "s";
+      p.style.animationDelay = Math.random() * 0.5 + "s";
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 4000);
+    }
+  }
+
+  // Keyboard
+  const KEYS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
+                 a: "left", d: "right", w: "up", s: "down" };
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const dir = KEYS[e.key] || KEYS[e.key.toLowerCase()];
+    if (dir) { e.preventDefault(); move(dir); }
+    else if (e.key.toLowerCase() === "u") undo();
+  });
+
+  // Swipes (touch, pen, or mouse drag)
+  const board = $("board");
+  let start = null;
+  board.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  });
+  board.addEventListener("pointerup", (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    start = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+  });
+  board.addEventListener("pointercancel", () => (start = null));
+  board.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+
+  $("newGame").onclick = newGame;
+  undoBtn.onclick = undo;
+  $("rules").onclick = showRules;
+
+  // Restore a saved game, or start fresh.
+  const saved = store.get();
+  if (saved && saved.grid && saved.grid.length === N && saved.grid.flat().some(Boolean)) {
+    best = saved.best || 0; bestEl.textContent = best;
+    moves = saved.moves || 0; seenRules = !!saved.seenRules;
+    load(saved.grid, saved.score || 0);
+    if (!canMove()) { over = true; showOver(); }
+  } else {
+    if (saved) { best = saved.best || 0; bestEl.textContent = best; seenRules = !!saved.seenRules; }
+    newGame();
+  }
+  if (!seenRules) showRules();
+})();
+</script>
+</body>
+</html>
