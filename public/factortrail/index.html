@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Factor Trail · Sabrina Palmer</title>
-<meta name="description" content="A number puzzle about division. Drag a trail through touching tiles where each number divides the one before it.">
+<meta name="description" content="A strategy number puzzle about division. Plan trails where each number divides the one before it, using what falls in next.">
 <meta name="theme-color" content="#fbf7f1">
 <link rel="icon" href="/favicon-32x32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14,7 +14,7 @@
   --board:#efe5d8; --cellbg:#f8f1e8;
   --accent:#ff5c8a; --accent2:#ffb347; --accent3:#4fc1b5; --accent4:#7c6cff;
   --shadow:0 6px 24px rgba(40,30,20,.08);
-  --size:min(92vw, 470px, calc(100svh - 290px));
+  --size:min(92vw, 470px, calc(100svh - 330px));
   --gap:calc(var(--size) * .022);
   --cell:calc((var(--size) - var(--gap) * 7) / 6);
   --fall:240ms;
@@ -53,6 +53,18 @@ h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2),var(--acce
   font-variant-numeric:tabular-nums;color:var(--muted);margin-bottom:8px;white-space:nowrap;overflow:hidden}
 .readout.live{color:var(--ink)}
 .readout.ok em{color:var(--accent3);font-style:normal}
+.readout.bad{color:var(--accent)}
+.readout sup{font-size:11px;color:var(--accent4);font-weight:800;margin:0 1px}
+body:not(.show-factors) .tile small{display:none}
+body:not(.show-factors) .tile b{font-size:calc(var(--cell) * .44)}
+.tile.miss i{animation:miss 380ms ease;box-shadow:0 0 0 calc(var(--gap) * .9) var(--accent)}
+@keyframes miss{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+.next{display:grid;grid-template-columns:repeat(6,1fr);gap:var(--gap);padding:0 var(--gap);margin-bottom:6px}
+.next span{display:flex;align-items:center;justify-content:center;height:24px;border-radius:8px;font-size:13px;font-weight:800;
+  background:var(--card);border:1px dashed var(--line);color:var(--muted);font-variant-numeric:tabular-nums;transition:transform .2s}
+.next span.bump{animation:bump 300ms ease}
+@keyframes bump{50%{transform:translateY(6px)}}
+.nextlabel{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:center;margin-bottom:3px}
 .board{position:relative;width:var(--size);height:var(--size);min-width:290px;min-height:290px;padding:var(--gap);
   border-radius:calc(var(--gap) * 2.5);background:var(--board);box-shadow:var(--shadow);
   touch-action:none;user-select:none;-webkit-user-select:none}
@@ -119,6 +131,8 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   </div>
   <div class="progress"><div id="bar"></div></div>
   <div class="readout" id="readout"></div>
+  <div class="nextlabel">Falling in next</div>
+  <div class="next" id="next"></div>
   <div class="board" id="board" aria-label="Factor Trail game board">
     <div class="tiles" id="tiles"><svg class="trail" id="trail"><polyline points=""/></svg></div>
     <div class="overlay" id="overlay">
@@ -130,6 +144,7 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   <div class="under">
     <div class="btns">
       <button class="alt" id="hint">Hint (3)</button>
+      <button class="alt" id="factorsBtn">Factors: off</button>
       <button class="alt" id="rules">Rules</button>
       <button id="newGame">New</button>
     </div>
@@ -141,16 +156,17 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   const COLORS = [null, ["#fff1b8","#7a5a00"], ["#ffd3b0","#7a4520"], ["#ffb347"], ["#ff8f5c"], ["#ff5c8a"], ["#7c6cff"], ["#5a4bd6"]];
   const $ = (id) => document.getElementById(id);
   const tilesEl = $("tiles"), board = $("board"), readout = $("readout"), line = document.querySelector("#trail polyline");
-  const S = { score: 0, best: 0, level: 1, levelScore: 0, moves: MOVES, hints: HINTS, seenRules: false, over: false };
+  const S = { score: 0, best: 0, level: 1, levelScore: 0, moves: MOVES, hints: HINTS, seenRules: false, over: false, showFactors: false, seenV2: false };
+  let queue = [];
   let grid = [], path = [], dragging = false, busy = false;
 
   const store = {
     get() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } },
     set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} },
   };
-  const save = () => store.set({ ...S, grid: grid.map((row) => row.map((t) => t.value)) });
+  const save = () => store.set({ ...S, grid: grid.map((row) => row.map((t) => t.value)), queue });
 
-  const target = (level) => 450 + (level - 1) * 300;
+  const target = (level) => 500 + (level - 1) * 350;
 
   function factors(n) {
     const out = [];
@@ -184,7 +200,9 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   }
   function paint(t) {
     const f = factors(t.value);
-    const [bg, fg] = COLORS[Math.min(f.length, COLORS.length - 1)];
+    // With factor labels off, color by size only, so the colors don't give away primes.
+    const v = t.value, bucket = v < 5 ? 1 : v < 10 ? 2 : v < 20 ? 3 : v < 40 ? 4 : v < 60 ? 5 : 6;
+    const [bg, fg] = COLORS[S.showFactors ? Math.min(f.length, COLORS.length - 1) : bucket];
     t.el.style.setProperty("--t", bg);
     t.el.style.setProperty("--c", fg || "#fff");
     t.el.querySelector("b").textContent = t.value;
@@ -205,6 +223,17 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   // ----- Trail search (for shuffle checks and hints) -----
   const adjacent = (a, b) => a !== b && Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1;
   const fits = (prev, next) => prev.value % next.value === 0;
+  // Points: first number × length. ×2 if every step divides by the same number; +50% if it ends on a prime.
+  function scoreTrail(trail) {
+    const tags = [];
+    let pts = trail[0].value * trail.length;
+    const qs = trail.slice(1).map((t, i) => trail[i].value / t.value);
+    if (qs.every((q) => q === qs[0]) && qs[0] > 1) { pts *= 2; tags.push("steady ÷" + qs[0] + " ×2"); }
+    if (factors(trail[trail.length - 1].value).length === 1) { pts = Math.round(pts * 1.5); tags.push("prime finish +50%"); }
+    return { pts, tags, qs };
+  }
+  const firstMiss = (trail) => trail.findIndex((t, i) => i > 0 && trail[i - 1].value % t.value !== 0);
+
   function bestTrail() {
     let best = null, bestPts = 0, steps = 0;
     const seen = new Set();
@@ -212,7 +241,7 @@ button:disabled{opacity:.4;cursor:default;transform:none}
       if (++steps > 60000) return;
       const last = trail[trail.length - 1];
       if (trail.length >= MIN_LEN) {
-        const pts = trail[0].value * trail.length;
+        const pts = scoreTrail(trail).pts;
         if (pts > bestPts) { bestPts = pts; best = trail.slice(); }
       }
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
@@ -251,7 +280,7 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   }
   function idleReadout() {
     readout.className = "readout";
-    readout.textContent = "Drag 3+ tiles · each divides the last";
+    readout.textContent = "Plan a trail · checked when you let go";
   }
   function showTrail() {
     const gap = parseFloat(getComputedStyle(board).paddingLeft);
@@ -262,14 +291,8 @@ button:disabled{opacity:.4;cursor:default;transform:none}
     grid.flat().forEach((t) => t.el.classList.remove("sel", "head"));
     path.forEach((t, i) => t.el.classList.add(i === path.length - 1 ? "head" : "sel"));
     if (!path.length) return idleReadout();
-    const text = path.map((t) => t.value).join(" → ");
-    if (path.length >= MIN_LEN) {
-      readout.className = "readout live ok";
-      readout.innerHTML = text + " &nbsp;<em>+" + path[0].value * path.length + "</em>";
-    } else {
-      readout.className = "readout live";
-      readout.textContent = text;
-    }
+    readout.className = "readout live";
+    readout.textContent = path.map((t) => t.value).join(" → ") + (path.length < MIN_LEN ? "  …" : "");
   }
 
   // ----- Input -----
@@ -302,7 +325,7 @@ button:disabled{opacity:.4;cursor:default;transform:none}
     const last = path[path.length - 1];
     if (t === last) return;
     if (path.length > 1 && t === path[path.length - 2]) { path.pop(); showTrail(); return; }
-    if (!path.includes(t) && adjacent(last, t) && fits(last, t)) { path.push(t); showTrail(); }
+    if (!path.includes(t) && adjacent(last, t)) { path.push(t); showTrail(); }
   });
   const release = () => {
     if (!dragging) return;
@@ -318,13 +341,31 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   function commit() {
     busy = true;
     const trail = path.slice();
-    const pts = trail[0].value * trail.length;
     path = []; showTrail();
+    const bad = firstMiss(trail);
+    if (bad > 0) {
+      // A wrong link costs the move and explains the math.
+      const a = trail[bad - 1].value, b = trail[bad].value;
+      S.moves--;
+      readout.className = "readout live bad";
+      readout.textContent = "Miss: " + b + " doesn't divide " + a + " (" + a + " ÷ " + b + " = " + +(a / b).toFixed(2) + ")";
+      [trail[bad - 1], trail[bad]].forEach((t) => { t.el.classList.remove("miss"); void t.el.offsetWidth; t.el.classList.add("miss"); });
+      hud();
+      setTimeout(() => {
+        trail.forEach((t) => t.el.classList.remove("miss"));
+        busy = false;
+        if (S.moves <= 0) { S.over = true; hud(); save(); return setTimeout(showOver, 300); }
+        hud(); save();
+      }, 700);
+      return;
+    }
+    const { pts, tags, qs } = scoreTrail(trail);
     readout.className = "readout live ok";
-    readout.innerHTML = trail.map((t) => t.value).join(" → ") + " &nbsp;<em>+" + pts + "</em>";
+    readout.innerHTML = trail.map((t, i) => (i ? "<sup>÷" + qs[i - 1] + "</sup>" : "") + t.value).join(" ") + " &nbsp;<em>+" + pts + "</em>";
     S.score += pts; S.levelScore += pts; S.moves--;
     floatPlus(pts);
-    if (trail.length >= 6) toast(trail.length + "-tile trail!");
+    if (tags.length) toast(tags.join(" · "));
+    else if (trail.length >= 6) toast(trail.length + "-tile trail!");
     trail.forEach((t) => t.el.classList.add("gone"));
     setTimeout(() => {
       trail.forEach((t) => { t.el.remove(); grid[t.r][t.c] = null; });
@@ -333,7 +374,20 @@ button:disabled{opacity:.4;cursor:default;transform:none}
     }, 200);
     hud();
   }
+  function topUpQueue() {
+    for (let c = 0; c < N; c++) { queue[c] = queue[c] || []; while (queue[c].length < N) queue[c].push(randomValue()); }
+  }
+  function renderNext(bumpCols) {
+    const box = $("next");
+    if (box.children.length !== N) box.innerHTML = "<span></span>".repeat(N);
+    for (let c = 0; c < N; c++) {
+      const el = box.children[c];
+      el.textContent = queue[c][0];
+      if (bumpCols && bumpCols.has(c)) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+    }
+  }
   function dropAndRefill() {
+    const bumped = new Set();
     for (let c = 0; c < N; c++) {
       const stay = [];
       for (let r = N - 1; r >= 0; r--) if (grid[r][c]) stay.push(grid[r][c]);
@@ -341,13 +395,16 @@ button:disabled{opacity:.4;cursor:default;transform:none}
       for (const t of stay) { t.r = r; grid[r][c] = t; settle(t); r--; }
       const missing = r + 1;
       for (let k = 0; k < missing; k++) {
-        const t = makeTile(randomValue(), r - k, c, -1 - k);
+        const t = makeTile(queue[c].shift(), r - k, c, -1 - k);
+        bumped.add(c);
         grid[r - k][c] = t;
         void t.el.offsetWidth;
         t.el.classList.remove("still");
         settle(t);
       }
     }
+    topUpQueue();
+    renderNext(bumped);
   }
   function afterTurn() {
     busy = false;
@@ -363,7 +420,6 @@ button:disabled{opacity:.4;cursor:default;transform:none}
       return setTimeout(showOver, 300);
     }
     ensurePlayable();
-    idleReadout();
     hud(); save();
   }
 
@@ -382,6 +438,9 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   function newGame() {
     Object.assign(S, { score: 0, level: 1, levelScore: 0, moves: MOVES, hints: HINTS, over: false });
     hideOverlay();
+    queue = [];
+    topUpQueue();
+    renderNext();
     fillBoard();
     ensurePlayable();
     path = []; showTrail();
@@ -403,12 +462,13 @@ button:disabled{opacity:.4;cursor:default;transform:none}
   const hideOverlay = () => overlay.classList.remove("on");
   function showRules() {
     showOverlay("How to play",
-      "<ul><li>Drag through touching tiles (diagonals count). Each number must <b>divide</b> the one before it:</li>" +
+      "<ul><li>Drag through 3+ touching tiles (diagonals count). Each number must <b>divide</b> the one before it:</li>" +
       "<li class='example'>48 → 24 → 8 → 4 → 2</li>" +
-      "<li>Trails need 3+ tiles. Points = first number × trail length, so start big and go long.</li>" +
-      "<li>Equal numbers chain too (6 → 6 → 3). Primes end a trail.</li>" +
-      "<li>Hit the level target within " + MOVES + " moves. New number families arrive as you level up.</li></ul>",
-      [["Play", () => { S.seenRules = true; save(); hideOverlay(); if (S.over) showOver(); }]]);
+      "<li>The trail is only checked when you let go. A wrong link costs a move.</li>" +
+      "<li>Points = first number × length. <b>×2</b> if every step divides by the same number (÷2 ÷2 ÷2). <b>+50%</b> if it ends on a prime.</li>" +
+      "<li>The row above the board shows what falls into each column next. Plan ahead.</li>" +
+      "<li>Reach the target in " + MOVES + " moves. Factor labels are off; turn them on to practice.</li></ul>",
+      [["Play", () => { S.seenRules = true; S.seenV2 = true; save(); hideOverlay(); if (S.over) showOver(); }]]);
   }
   function showOver() {
     showOverlay("Out of moves",
@@ -451,13 +511,21 @@ button:disabled{opacity:.4;cursor:default;transform:none}
     toast("Tap New again to restart");
   };
   $("hint").onclick = useHint;
+  function applyFactors() {
+    document.body.classList.toggle("show-factors", S.showFactors);
+    $("factorsBtn").textContent = "Factors: " + (S.showFactors ? "on" : "off");
+    grid.flat().forEach(paint);
+  }
+  $("factorsBtn").onclick = () => { S.showFactors = !S.showFactors; applyFactors(); save(); };
   $("rules").onclick = showRules;
   window.addEventListener("resize", showTrail);
 
   // ----- Start -----
   const saved = store.get();
   if (saved && Array.isArray(saved.grid) && saved.grid.length === N) {
-    Object.assign(S, saved); delete S.grid;
+    Object.assign(S, saved); delete S.grid; delete S.queue;
+    queue = Array.isArray(saved.queue) && saved.queue.length === N ? saved.queue : [];
+    topUpQueue(); renderNext();
     fillBoard(saved.grid);
     path = []; showTrail(); hud();
     if (S.over) showOver(); else ensurePlayable();
@@ -465,7 +533,8 @@ button:disabled{opacity:.4;cursor:default;transform:none}
     if (saved) S.best = saved.best || 0;
     newGame();
   }
-  if (!S.seenRules) showRules();
+  applyFactors();
+  if (!S.seenRules || !S.seenV2) showRules();
 
   // Read-only hook used by automated tests.
   window.__factorTrail = { best: () => (bestTrail() || []).map((t) => [t.r, t.c]), state: () => ({ ...S }) };

@@ -106,8 +106,9 @@ const projects: Project[] = [
   {
     title: "Factor Trail",
     description:
-      "A number puzzle I made about **division**: drag a trail through touching tiles where each number divides " +
-      "the one before it (48 → 24 → 8 → 4). Start big and go long for points, and reach each level's target in 15 moves.",
+      "A strategy number puzzle I made about **division**: plan trails where each number divides the one before it " +
+      "(48 → 24 → 8 → 4). Trails are only checked when you let go, steady ratios and prime finishes earn bonuses, " +
+      "and you can see what falls in next.",
     tags: ["JavaScript", "CSS Animation", "Browser Game"],
     type: "games",
     date: "2026-11-30",
