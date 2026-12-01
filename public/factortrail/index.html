@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Factor Trail · Sabrina Palmer</title>
+<meta name="description" content="A number puzzle about division. Drag a trail through touching tiles where each number divides the one before it.">
+<meta name="theme-color" content="#fbf7f1">
+<link rel="icon" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#fbf7f1; --card:#ffffff; --ink:#1d1a17; --muted:#6c655c; --line:#e9e1d6;
+  --board:#efe5d8; --cellbg:#f8f1e8;
+  --accent:#ff5c8a; --accent2:#ffb347; --accent3:#4fc1b5; --accent4:#7c6cff;
+  --shadow:0 6px 24px rgba(40,30,20,.08);
+  --size:min(92vw, 470px, calc(100svh - 290px));
+  --gap:calc(var(--size) * .022);
+  --cell:calc((var(--size) - var(--gap) * 7) / 6);
+  --fall:240ms;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#171412; --card:#221e1b; --ink:#f3ede6; --muted:#a79d92; --line:#352f2a;
+         --board:#2a2420; --cellbg:#332c27; --shadow:0 6px 24px rgba(0,0,0,.35); }
+}
+@media (prefers-reduced-motion: reduce){ :root{ --fall:0ms; } }
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.4 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+.wrap{width:var(--size);min-width:290px;margin:0 auto;padding:18px 0 40px}
+.home{display:inline-block;font-size:14px;color:var(--accent4);text-decoration:none;opacity:.85;margin-bottom:6px}
+.home:hover{opacity:1}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
+h1{margin:0;font-size:clamp(34px,10vw,50px);line-height:.95;letter-spacing:-.03em;font-weight:800}
+h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2),var(--accent3),var(--accent4),var(--accent));
+  -webkit-background-clip:text;background-clip:text;color:transparent;background-size:300% 100%;animation:shift 10s linear infinite}
+@keyframes shift{to{background-position:300% 0}}
+.scores{display:flex;gap:8px}
+.score{position:relative;min-width:70px;padding:6px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);
+  box-shadow:var(--shadow);text-align:center}
+.score small{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.score b{font-size:20px;font-variant-numeric:tabular-nums}
+.plus{position:absolute;left:0;right:0;top:26px;font-weight:800;color:var(--accent);pointer-events:none;animation:float 800ms ease-out forwards}
+@keyframes float{to{transform:translateY(-34px);opacity:0}}
+.status{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--muted);margin-bottom:6px}
+.status b{color:var(--ink);font-variant-numeric:tabular-nums}
+.moves.low b{color:var(--accent)}
+.progress{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-bottom:10px}
+.progress div{height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,var(--accent3),var(--accent4));transition:width .4s ease}
+.readout{height:30px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;
+  font-variant-numeric:tabular-nums;color:var(--muted);margin-bottom:8px;white-space:nowrap;overflow:hidden}
+.readout.live{color:var(--ink)}
+.readout.ok em{color:var(--accent3);font-style:normal}
+.board{position:relative;width:var(--size);height:var(--size);min-width:290px;min-height:290px;padding:var(--gap);
+  border-radius:calc(var(--gap) * 2.5);background:var(--board);box-shadow:var(--shadow);
+  touch-action:none;user-select:none;-webkit-user-select:none}
+.tiles{position:absolute;inset:var(--gap);overflow:hidden;border-radius:calc(var(--gap) * 1.5)}
+.tile{position:absolute;left:0;top:0;width:var(--cell);height:var(--cell);z-index:1;
+  transform:translate(calc(var(--x) * (var(--cell) + var(--gap))), calc(var(--y) * (var(--cell) + var(--gap))));
+  transition:transform var(--fall) cubic-bezier(.5,0,.6,1.25)}
+.tile.still{transition:none}
+.tile i{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;font-style:normal;
+  border-radius:calc(var(--gap) * 1.6);background:var(--t);color:var(--c,#fff);box-shadow:0 3px 0 rgba(0,0,0,.08);
+  transition:transform .12s ease, box-shadow .12s ease}
+.tile b{font-weight:800;font-size:calc(var(--cell) * .4);line-height:1;letter-spacing:-.03em}
+.tile small{font-size:calc(var(--cell) * .14);font-weight:700;opacity:.75;margin-top:calc(var(--cell) * .04)}
+.tile.sel i{transform:scale(.9);box-shadow:0 0 0 calc(var(--gap) * .9) var(--ink)}
+.tile.head i{transform:scale(.96)}
+.tile.hint i{animation:hint 900ms ease-in-out 3}
+@keyframes hint{50%{transform:scale(.86);box-shadow:0 0 0 calc(var(--gap) * 1.2) var(--accent3)}}
+.tile.gone i{animation:gone 200ms ease-in forwards}
+@keyframes gone{to{transform:scale(0) rotate(25deg);opacity:0}}
+.tile.reroll i{animation:reroll 360ms ease}
+@keyframes reroll{0%{transform:scale(1)}40%{transform:scale(.2) rotate(-20deg)}100%{transform:scale(1)}}
+svg.trail{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible}
+svg.trail polyline{fill:none;stroke:var(--ink);stroke-width:6;stroke-linecap:round;stroke-linejoin:round;opacity:.55}
+svg.trail circle{fill:var(--ink);opacity:.55}
+.overlay{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  border-radius:inherit;background:color-mix(in srgb, var(--bg) 88%, transparent);backdrop-filter:blur(2px);text-align:center;padding:22px;
+  animation:fade 300ms ease}
+.overlay.on{display:flex}
+.overlay h2{margin:0;font-size:clamp(26px,7.5vw,36px);letter-spacing:-.02em}
+.overlay p{margin:0;color:var(--muted);max-width:34ch}
+.overlay ul{margin:0;padding:0;list-style:none;text-align:left;font-size:15px;max-width:33ch}
+.overlay li{margin:6px 0}
+.example{font-weight:800;color:var(--ink);letter-spacing:.01em}
+@keyframes fade{from{opacity:0}}
+.btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.under{display:flex;justify-content:center;margin-top:14px}
+.under p{margin:0;color:var(--muted);font-size:13px;line-height:1.3}
+button{white-space:nowrap;font:inherit;font-weight:700;font-size:14px;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;
+  background:var(--ink);color:var(--bg);transition:transform .15s,opacity .15s}
+button:hover{transform:translateY(-1px)}
+button:active{transform:scale(.96)}
+button.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.4;cursor:default;transform:none}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:20;padding:10px 18px;border-radius:999px;
+  background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;box-shadow:var(--shadow);animation:toast 2.2s ease forwards;pointer-events:none;white-space:nowrap}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-10px)}12%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+.confetti{position:fixed;top:-12px;width:9px;height:14px;border-radius:2px;pointer-events:none;z-index:10;animation:drop linear forwards}
+@keyframes drop{to{transform:translateY(105vh) rotate(720deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="home" href="/">← sabrinapalmer.com</a>
+  <header>
+    <h1><span>Factor<br>Trail</span></h1>
+    <div class="scores">
+      <div class="score" id="scoreBox"><small>Score</small><b id="score">0</b></div>
+      <div class="score"><small>Best</small><b id="best">0</b></div>
+    </div>
+  </header>
+  <div class="status">
+    <span>Level <b id="level">1</b> · <b id="levelScore">0</b> / <b id="target">0</b></span>
+    <span class="moves" id="movesBox"><b id="moves">0</b> moves left</span>
+  </div>
+  <div class="progress"><div id="bar"></div></div>
+  <div class="readout" id="readout"></div>
+  <div class="board" id="board" aria-label="Factor Trail game board">
+    <div class="tiles" id="tiles"><svg class="trail" id="trail"><polyline points=""/></svg></div>
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle"></h2>
+      <div id="ovBody"></div>
+      <div class="btns" id="ovBtns"></div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="btns">
+      <button class="alt" id="hint">Hint (3)</button>
+      <button class="alt" id="rules">Rules</button>
+      <button id="newGame">New</button>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const N = 6, KEY = "spFactorTrail", MOVES = 15, MIN_LEN = 3, HINTS = 3;
+  const COLORS = [null, ["#fff1b8","#7a5a00"], ["#ffd3b0","#7a4520"], ["#ffb347"], ["#ff8f5c"], ["#ff5c8a"], ["#7c6cff"], ["#5a4bd6"]];
+  const $ = (id) => document.getElementById(id);
+  const tilesEl = $("tiles"), board = $("board"), readout = $("readout"), line = document.querySelector("#trail polyline");
+  const S = { score: 0, best: 0, level: 1, levelScore: 0, moves: MOVES, hints: HINTS, seenRules: false, over: false };
+  let grid = [], path = [], dragging = false, busy = false;
+
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } },
+    set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} },
+  };
+  const save = () => store.set({ ...S, grid: grid.map((row) => row.map((t) => t.value)) });
+
+  const target = (level) => 450 + (level - 1) * 300;
+
+  function factors(n) {
+    const out = [];
+    for (let p = 2; p * p <= n; p++) while (n % p === 0) { out.push(p); n /= p; }
+    if (n > 1) out.push(n);
+    return out;
+  }
+
+  // Number pool grows with level: 5s from level 3, 7s from level 5. More families means fewer easy trails.
+  function pool() {
+    const base = [2,2,2,3,3,3,4,4,4,6,6,6,8,8,9,9,12,12,12,16,18,18,24,24,36,48];
+    if (S.level >= 2) base.push(27, 32, 54, 72, 96);
+    if (S.level >= 3) base.push(5, 5, 10, 15, 20, 30, 40, 60);
+    if (S.level >= 5) base.push(7, 7, 14, 21, 28, 35, 42, 56);
+    if (S.level >= 7) base.push(11, 13, 25, 49, 50, 75);
+    return base;
+  }
+  const randomValue = () => { const p = pool(); return p[Math.floor(Math.random() * p.length)]; };
+
+  function makeTile(value, r, c, startRow) {
+    const t = { value, r, c };
+    const el = document.createElement("div");
+    el.className = "tile still";
+    el.innerHTML = "<i><b></b><small></small></i>";
+    el._t = t; t.el = el;
+    paint(t);
+    el.style.setProperty("--x", c);
+    el.style.setProperty("--y", startRow ?? r);
+    tilesEl.appendChild(el);
+    return t;
+  }
+  function paint(t) {
+    const f = factors(t.value);
+    const [bg, fg] = COLORS[Math.min(f.length, COLORS.length - 1)];
+    t.el.style.setProperty("--t", bg);
+    t.el.style.setProperty("--c", fg || "#fff");
+    t.el.querySelector("b").textContent = t.value;
+    t.el.querySelector("small").textContent = f.length > 1 ? f.join("·") : "prime";
+  }
+  function settle(t) {
+    t.el.style.setProperty("--x", t.c);
+    t.el.style.setProperty("--y", t.r);
+  }
+
+  function fillBoard(values) {
+    tilesEl.querySelectorAll(".tile").forEach((e) => e.remove());
+    grid = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) =>
+      makeTile(values ? values[r][c] : randomValue(), r, c)));
+    requestAnimationFrame(() => grid.flat().forEach((t) => t.el.classList.remove("still")));
+  }
+
+  // ----- Trail search (for shuffle checks and hints) -----
+  const adjacent = (a, b) => a !== b && Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1;
+  const fits = (prev, next) => prev.value % next.value === 0;
+  function bestTrail() {
+    let best = null, bestPts = 0, steps = 0;
+    const seen = new Set();
+    const dfs = (trail) => {
+      if (++steps > 60000) return;
+      const last = trail[trail.length - 1];
+      if (trail.length >= MIN_LEN) {
+        const pts = trail[0].value * trail.length;
+        if (pts > bestPts) { bestPts = pts; best = trail.slice(); }
+      }
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const r = last.r + dr, c = last.c + dc;
+        if (r < 0 || r >= N || c < 0 || c >= N) continue;
+        const t = grid[r][c];
+        if (seen.has(t) || !fits(last, t)) continue;
+        seen.add(t); trail.push(t); dfs(trail); trail.pop(); seen.delete(t);
+      }
+    };
+    for (const t of grid.flat()) { seen.add(t); dfs([t]); seen.delete(t); }
+    return best;
+  }
+
+  function ensurePlayable() {
+    let tries = 0;
+    while (!bestTrail() && tries++ < 30) {
+      grid.flat().forEach((t) => { t.value = randomValue(); paint(t); t.el.classList.remove("reroll"); void t.el.offsetWidth; t.el.classList.add("reroll"); });
+      if (tries === 1) toast("No trails left · shuffling");
+    }
+  }
+
+  // ----- HUD -----
+  function hud() {
+    $("score").textContent = S.score;
+    if (S.score > S.best) S.best = S.score;
+    $("best").textContent = S.best;
+    $("level").textContent = S.level;
+    $("levelScore").textContent = S.levelScore;
+    $("target").textContent = target(S.level);
+    $("moves").textContent = S.moves;
+    $("movesBox").classList.toggle("low", S.moves <= 3);
+    $("bar").style.width = Math.min(100, (S.levelScore / target(S.level)) * 100) + "%";
+    $("hint").textContent = "Hint (" + S.hints + ")";
+    $("hint").disabled = S.hints <= 0;
+  }
+  function idleReadout() {
+    readout.className = "readout";
+    readout.textContent = "Drag 3+ tiles · each divides the last";
+  }
+  function showTrail() {
+    const gap = parseFloat(getComputedStyle(board).paddingLeft);
+    const cell = (tilesEl.clientWidth - gap * (N - 1)) / N;
+    const pts = path.map((t) => [t.c * (cell + gap) + cell / 2, t.r * (cell + gap) + cell / 2]);
+    line.setAttribute("points", pts.map((p) => p.join(",")).join(" "));
+    line.style.strokeWidth = Math.max(4, cell * 0.09);
+    grid.flat().forEach((t) => t.el.classList.remove("sel", "head"));
+    path.forEach((t, i) => t.el.classList.add(i === path.length - 1 ? "head" : "sel"));
+    if (!path.length) return idleReadout();
+    const text = path.map((t) => t.value).join(" → ");
+    if (path.length >= MIN_LEN) {
+      readout.className = "readout live ok";
+      readout.innerHTML = text + " &nbsp;<em>+" + path[0].value * path.length + "</em>";
+    } else {
+      readout.className = "readout live";
+      readout.textContent = text;
+    }
+  }
+
+  // ----- Input -----
+  function tileAt(x, y, strict) {
+    const el = document.elementFromPoint(x, y);
+    const tileEl = el && el.closest && el.closest(".tile");
+    if (!tileEl || !tileEl._t) return null;
+    if (strict) {
+      // Only count the middle of a tile, so diagonal drags don't clip a neighbor.
+      const b = tileEl.getBoundingClientRect();
+      const dx = x - (b.left + b.width / 2), dy = y - (b.top + b.height / 2);
+      if (Math.hypot(dx, dy) > b.width * 0.42) return null;
+    }
+    return tileEl._t;
+  }
+  board.addEventListener("pointerdown", (e) => {
+    if (busy || S.over || $("overlay").classList.contains("on") || e.target.closest("button")) return;
+    const t = tileAt(e.clientX, e.clientY, false);
+    if (!t) return;
+    e.preventDefault();
+    dragging = true;
+    path = [t];
+    grid.flat().forEach((x) => x.el.classList.remove("hint"));
+    showTrail();
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const t = tileAt(e.clientX, e.clientY, true);
+    if (!t) return;
+    const last = path[path.length - 1];
+    if (t === last) return;
+    if (path.length > 1 && t === path[path.length - 2]) { path.pop(); showTrail(); return; }
+    if (!path.includes(t) && adjacent(last, t) && fits(last, t)) { path.push(t); showTrail(); }
+  });
+  const release = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (path.length >= MIN_LEN) commit();
+    else { path = []; showTrail(); }
+  };
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+  board.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+
+  // ----- Turn -----
+  function commit() {
+    busy = true;
+    const trail = path.slice();
+    const pts = trail[0].value * trail.length;
+    path = []; showTrail();
+    readout.className = "readout live ok";
+    readout.innerHTML = trail.map((t) => t.value).join(" → ") + " &nbsp;<em>+" + pts + "</em>";
+    S.score += pts; S.levelScore += pts; S.moves--;
+    floatPlus(pts);
+    if (trail.length >= 6) toast(trail.length + "-tile trail!");
+    trail.forEach((t) => t.el.classList.add("gone"));
+    setTimeout(() => {
+      trail.forEach((t) => { t.el.remove(); grid[t.r][t.c] = null; });
+      dropAndRefill();
+      setTimeout(afterTurn, parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fall")) + 60);
+    }, 200);
+    hud();
+  }
+  function dropAndRefill() {
+    for (let c = 0; c < N; c++) {
+      const stay = [];
+      for (let r = N - 1; r >= 0; r--) if (grid[r][c]) stay.push(grid[r][c]);
+      let r = N - 1;
+      for (const t of stay) { t.r = r; grid[r][c] = t; settle(t); r--; }
+      const missing = r + 1;
+      for (let k = 0; k < missing; k++) {
+        const t = makeTile(randomValue(), r - k, c, -1 - k);
+        grid[r - k][c] = t;
+        void t.el.offsetWidth;
+        t.el.classList.remove("still");
+        settle(t);
+      }
+    }
+  }
+  function afterTurn() {
+    busy = false;
+    if (S.levelScore >= target(S.level)) {
+      const carry = S.levelScore - target(S.level);
+      S.level++; S.levelScore = Math.min(carry, Math.floor(target(S.level) / 2)); S.moves = MOVES;
+      const extra = { 3: " · 5s join in", 5: " · 7s join in", 7: " · tricky primes" }[S.level] || "";
+      toast("Level " + S.level + extra);
+      confetti(S.level % 3 === 0 ? 70 : 30);
+    } else if (S.moves <= 0) {
+      S.over = true;
+      hud(); save();
+      return setTimeout(showOver, 300);
+    }
+    ensurePlayable();
+    idleReadout();
+    hud(); save();
+  }
+
+  function useHint() {
+    if (S.hints <= 0 || busy || S.over) return;
+    const best = bestTrail();
+    if (!best) return;
+    S.hints--;
+    grid.flat().forEach((t) => t.el.classList.remove("hint"));
+    best.slice(0, 2).forEach((t) => { void t.el.offsetWidth; t.el.classList.add("hint"); });
+    readout.className = "readout live";
+    readout.textContent = "Start at " + best[0].value + " → " + best[1].value + " …";
+    hud(); save();
+  }
+
+  function newGame() {
+    Object.assign(S, { score: 0, level: 1, levelScore: 0, moves: MOVES, hints: HINTS, over: false });
+    hideOverlay();
+    fillBoard();
+    ensurePlayable();
+    path = []; showTrail();
+    hud(); save();
+  }
+
+  // ----- Overlays, toasts, confetti -----
+  const overlay = $("overlay");
+  function showOverlay(title, html, buttons) {
+    $("ovTitle").textContent = title;
+    $("ovBody").innerHTML = html;
+    const box = $("ovBtns"); box.innerHTML = "";
+    buttons.forEach(([label, fn, alt]) => {
+      const b = document.createElement("button");
+      b.textContent = label; if (alt) b.className = "alt"; b.onclick = fn; box.appendChild(b);
+    });
+    overlay.classList.add("on");
+  }
+  const hideOverlay = () => overlay.classList.remove("on");
+  function showRules() {
+    showOverlay("How to play",
+      "<ul><li>Drag through touching tiles (diagonals count). Each number must <b>divide</b> the one before it:</li>" +
+      "<li class='example'>48 → 24 → 8 → 4 → 2</li>" +
+      "<li>Trails need 3+ tiles. Points = first number × trail length, so start big and go long.</li>" +
+      "<li>Equal numbers chain too (6 → 6 → 3). Primes end a trail.</li>" +
+      "<li>Hit the level target within " + MOVES + " moves. New number families arrive as you level up.</li></ul>",
+      [["Play", () => { S.seenRules = true; save(); hideOverlay(); if (S.over) showOver(); }]]);
+  }
+  function showOver() {
+    showOverlay("Out of moves",
+      "<p>You reached level " + S.level + " with " + S.score + " points" + (S.score >= S.best && S.score > 0 ? " — a new best!" : ".") + "</p>",
+      [["Play again", newGame]]);
+  }
+  function floatPlus(n) {
+    const p = document.createElement("div");
+    p.className = "plus"; p.textContent = "+" + n;
+    $("scoreBox").appendChild(p);
+    setTimeout(() => p.remove(), 800);
+  }
+  function toast(text) {
+    document.querySelectorAll(".toast").forEach((t) => t.remove());
+    const t = document.createElement("div");
+    t.className = "toast"; t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 2300);
+  }
+  function confetti(n) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const colors = ["#ff5c8a", "#ffb347", "#4fc1b5", "#7c6cff", "#ffe066"];
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement("div");
+      p.className = "confetti";
+      p.style.left = Math.random() * 100 + "vw";
+      p.style.background = colors[i % colors.length];
+      p.style.animationDuration = 1.6 + Math.random() * 1.6 + "s";
+      p.style.animationDelay = Math.random() * 0.4 + "s";
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 4000);
+    }
+  }
+
+  // Restarting mid-game takes a second tap, so a stray tap doesn't wipe a run.
+  let armed = 0;
+  $("newGame").onclick = () => {
+    if (S.over || S.score === 0 || Date.now() - armed < 2500) { armed = 0; return newGame(); }
+    armed = Date.now();
+    toast("Tap New again to restart");
+  };
+  $("hint").onclick = useHint;
+  $("rules").onclick = showRules;
+  window.addEventListener("resize", showTrail);
+
+  // ----- Start -----
+  const saved = store.get();
+  if (saved && Array.isArray(saved.grid) && saved.grid.length === N) {
+    Object.assign(S, saved); delete S.grid;
+    fillBoard(saved.grid);
+    path = []; showTrail(); hud();
+    if (S.over) showOver(); else ensurePlayable();
+  } else {
+    if (saved) S.best = saved.best || 0;
+    newGame();
+  }
+  if (!S.seenRules) showRules();
+
+  // Read-only hook used by automated tests.
+  window.__factorTrail = { best: () => (bestTrail() || []).map((t) => [t.r, t.c]), state: () => ({ ...S }) };
+})();
+</script>
+</body>
+</html>

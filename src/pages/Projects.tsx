@@ -104,14 +104,14 @@ const projects: Project[] = [
     },
   },
   {
-    title: "Divvy",
+    title: "Factor Trail",
     description:
-      "A sliding number puzzle I made where the math is **division**: when one tile divides its neighbor, they " +
-      "become the quotient, and matching tiles vanish. Primes are the stubborn ones. Swipe or use arrow keys.",
+      "A number puzzle I made about **division**: drag a trail through touching tiles where each number divides " +
+      "the one before it (48 → 24 → 8 → 4). Start big and go long for points, and reach each level's target in 15 moves.",
     tags: ["JavaScript", "CSS Animation", "Browser Game"],
     type: "games",
-    date: "2026-11-29",
-    links: { demo: "/divvy" },
+    date: "2026-11-30",
+    links: { demo: "/factortrail" },
   },
   {
     title: "Stonemoth",

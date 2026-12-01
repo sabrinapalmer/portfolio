@@ -21,8 +21,8 @@
       "destination": "/workout/index.html"
     },
     {
-      "source": "/divvy",
-      "destination": "/divvy/index.html"
+      "source": "/factortrail",
+      "destination": "/factortrail/index.html"
     },
     {
       "source": "/api/:path*",

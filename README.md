@@ -16,7 +16,7 @@ Portfolio site (React + Vite + Tailwind), deployed on Vercel from `master`.
 | `/musicanalyst` | Music Analyst (Spotify export dashboard) | `public/musicanalyst.html` |
 | `/networth` | Net Worth Ledger | `public/networth/index.html` |
 | `/workout` | Workout planner | `public/workout/index.html` |
-| `/divvy` | Divvy, a division puzzle game | `public/divvy/index.html` |
+| `/factortrail` | Factor Trail, a division puzzle game | `public/factortrail/index.html` |
 | `/map` | Redirects to brinamaps.com | `vercel.json` |
 
 BrinaMaps lives in `brinamaps/` and `ios-app/` and deploys as its own Vercel project at brinamaps.com.
