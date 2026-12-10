@@ -298,7 +298,7 @@ def score(p):
 LENS = {'name': 160, 'addr': 200, 'city': 80, 'region': 80, 'phone': 40, 'website': 200, 'hours': 300, 'facts': 160, 'wikidata': 20, 'wikipedia': 160, 'brand': 80, 'kind': 60, 'cat': 80}
 
 
-COLS = ['id', 'name', 'norm', 'cell', 'kind', 'cat', 'lat', 'lon', 'addr', 'city', 'region', 'cc', 'phone', 'website', 'hours', 'facts', 'wikidata', 'wikipedia', 'conf']
+COLS = ['id', 'name', 'norm', 'more', 'cell', 'kind', 'cat', 'lat', 'lon', 'addr', 'city', 'region', 'cc', 'phone', 'website', 'hours', 'facts', 'wikidata', 'wikipedia', 'conf', 'brand']
 
 
 def open_db():
@@ -309,7 +309,7 @@ def open_db():
       PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA page_size = 8192; PRAGMA cache_size = -400000;
       CREATE TABLE places (rid INTEGER PRIMARY KEY, id TEXT NOT NULL, name TEXT NOT NULL, norm TEXT NOT NULL, cell TEXT NOT NULL, kind TEXT, cat TEXT,
         lat REAL NOT NULL, lon REAL NOT NULL, addr TEXT, city TEXT, region TEXT, cc TEXT, phone TEXT, website TEXT, hours TEXT,
-        facts TEXT, wikidata TEXT, wikipedia TEXT, conf REAL);
+        facts TEXT, wikidata TEXT, wikipedia TEXT, conf REAL, more TEXT, brand TEXT);
       CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT);
     """)
     return db
@@ -333,6 +333,17 @@ def fix_text(v):
     return v
 
 
+def more_words(r, name):
+    """The brand and town of a place, folded, minus words already in its name: searched alongside the name, so
+    "starbucks rosarito" or "oxxo" (a store named "Oxxo Popotla") find it. Kept short: the index grows with it."""
+    have = set(fold(name).split())
+    out = []
+    for w in fold(' '.join(x for x in (r.get('brand'), r.get('city')) if x)).split():
+        if w not in have and w not in out:
+            out.append(w)
+    return ' '.join(out) or None
+
+
 def write(db, rows):
     """Adds one region's places; returns how many"""
     out = []
@@ -341,7 +352,7 @@ def write(db, rows):
         name = r.get('name')
         if not name or r.get('lat') is None or r.get('lon') is None:
             continue
-        out.append(tuple([r.get('id'), name, fold(name), cell(r['lat'], r['lon'])] + [r.get(k) for k in COLS[4:]]))
+        out.append(tuple([r.get('id'), name, fold(name), more_words(r, name), cell(r['lat'], r['lon'])] + [r.get(k) for k in COLS[5:]]))
     db.executemany('INSERT INTO places (' + ','.join(COLS) + ') VALUES (' + ','.join('?' * len(COLS)) + ')', out)
     db.commit()
     return len(out)
@@ -351,8 +362,8 @@ def finish(db, summary):
     """The search indexes, built once all rows are in (much faster than keeping them up to date while loading)"""
     log('building the name index')
     db.executescript("""
-      CREATE VIRTUAL TABLE names USING fts5(norm, cell, content='places', content_rowid='rid', tokenize='trigram');
-      INSERT INTO names(rowid, norm, cell) SELECT rid, norm, cell FROM places;
+      CREATE VIRTUAL TABLE names USING fts5(norm, more, cell, content='places', content_rowid='rid', tokenize='trigram');
+      INSERT INTO names(rowid, norm, more, cell) SELECT rid, norm, coalesce(more, ''), cell FROM places;
       INSERT INTO names(names) VALUES ('optimize');
     """)
     log('counting chain names')   # names many places share, for spelling correction in search (places_server.correct)

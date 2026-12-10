@@ -1967,10 +1967,11 @@ function placeAt(e) {
 }
 async function saveSpot(ll) {   // saved places from a press on the map, with a name you can change
   const p = await placeFromSpot(ll);
-  saved.push({ lat: p.lat, lon: p.lon, label: p.label, name: p.name }); store('map.saved', saved); drawQuick();
+  const had = saved.find(s => samePlace(s, p)), kept = had || keepPlace(p);   // pressing on a place you saved already renames it, rather than saving it twice
+  if (!had) { saved.push(kept); store('map.saved', saved); drawQuick(); }
   const div = el('div', 'pop'), f = el('div', 'field'), inp = el('input'), ok = el('button', 'go', 'Save name');
-  inp.value = p.name; inp.setAttribute('aria-label', 'Name'); f.appendChild(inp);
-  ok.onclick = () => { const s2 = saved[saved.length - 1]; const n = inp.value.trim(); if (n && s2) { s2.name = n; s2.label = n + ', ' + p.label.replace(/^[^,]*, /, ''); store('map.saved', saved); } if (mapPop) { mapPop.remove(); mapPop = null; } status('Saved to your places.'); };
+  inp.value = kept.name || p.name; inp.setAttribute('aria-label', 'Name'); f.appendChild(inp);
+  ok.onclick = () => { const s2 = kept; const n = inp.value.trim(); if (n && saved.includes(s2)) { s2.name = n; s2.label = n + ', ' + p.label.replace(/^[^,]*, /, ''); store('map.saved', saved); } if (mapPop) { mapPop.remove(); mapPop = null; } status('Saved to your places.'); };
   div.append(el('b', '', 'Saved'), el('small', '', 'Give it a name if you like:'), f, ok); openPop(ll, div);
 }
 function mapMenu(lngLat) {
@@ -2604,7 +2605,7 @@ async function ownSearch(q, ref, signal) {
   try {
     const r = await dbFetch(API + '/places?v=2&q=' + encodeURIComponent(q.trim().toLowerCase().replace(/\s+/g, ' ')) + '&lat=' + ref[0].toFixed(2) + '&lon=' + ref[1].toFixed(2), signal);
     if (!r.ok) return offlinePlaces(q, ref);
-    return ((await r.json()).places || []).map(dbPlace);
+    return ((await r.json()).places || []).map(r2 => Object.assign(dbPlace(r2), { hit: true }));   // hit: the place list matched every word (in the name, or the brand or town)
   } catch (e) { if (e.name === 'AbortError') throw e; return offlinePlaces(q, ref); }
 }
 async function ownNear(tags, ref, km) {
@@ -2742,14 +2743,16 @@ async function search(which, q, now) {
     // so a Walmart 5 km away comes before one 30 km away across a border, whichever server found it.
     if (isAddress || cat) { add(exactNear); add((db || []).concat(close || [], near || [], far || []).sort(byDist)); add(exact.filter(p => dist(p) > NEARBY).sort(byDist)); }
     else {   // your places first, then places whose name has every word you typed, then everything else; each nearest first
-      const all = (db || []).concat(exact, close || [], near || [], far || [], tt || []), full = p => p.named && words.length && words.every(w => fold(p.main).includes(w));
+      const all = (db || []).concat(exact, close || [], near || [], far || [], tt || []), full = p => p.hit || (p.named && words.length && words.every(w => fold(p.main).includes(w)));
       const bare = t => fold(t).replace(/^(the|el|la|los|las) /, '');   // "The Home Depot" leads with "home depot" too
       const lead = p => bare(p.main).startsWith(bare(ql));   // "Costco" before "Saldos Costco"
       add(own);
       // A town or city named exactly what you typed ("Rosarito", "Tijuana") comes before shops and buildings that share the name
       const town = p => /^(City|Town|Village)$/.test(p.kind || kindOf(p) || '') && fold(p.main) === fold(ql) && dist(p) <= 400000;
       add(all.filter(town).sort(byDist).slice(0, 2));
-      const tiers = arr => { add(arr.filter(p => full(p) && lead(p)).sort(byDist)); add(arr.filter(p => full(p) && !lead(p)).sort(byDist)); };
+      // Words that start a word of the name ("pho" in "Pho Saigon") before words inside a longer one ("mart" in "Smart & Final")
+      const starts = p => { const n = ' ' + fold(p.main).replace(/[^a-z0-9]+/g, ' '); return words.every(w => n.includes(' ' + w)); };
+      const tiers = arr => { add(arr.filter(p => full(p) && lead(p)).sort(byDist)); add(arr.filter(p => full(p) && !lead(p) && starts(p)).sort(byDist)); add(arr.filter(p => full(p) && !lead(p) && !starts(p)).sort(byDist)); };
       const close2 = all.filter(p => dist(p) <= NEARBY), away = all.filter(p => dist(p) > NEARBY);
       tiers(close2); add(onMap); add(close2.filter(p => !full(p)).sort(byDist));   // near you: best name matches first, then names only on the map, then the rest
       tiers(away); add(away.filter(p => !full(p)).sort(byDist));                   // further away, the same order
@@ -2787,7 +2790,7 @@ async function search(which, q, now) {
       if (showMore && i === main.length && more.length) list.appendChild(el('li', 'head', cat ? 'Other matches' : 'Further away'));
       const st = stateOf(p, new Date());
       const eta = etaOf(p);
-      const li = suggestion(which, p.main, p.sub, (eta != null ? fmtTime(eta) + ' \u00b7 ' : '') + fmtDist(p.d / 1609.34), { lat: p.lat, lon: p.lon, label: p.sub ? p.main + ', ' + p.sub : p.main, name: p.main, osm: p.osm, hours: p.hours, ranges: p.ranges, kind: p.kind, pid: p.pid, phone: p.phone, url: p.url, extra: p.extra, wikidata: p.wikidata, wiki: p.wiki }, { kind: p.kind, mine: p.mine, hours: hoursShort(st) });
+      const li = suggestion(which, p.main, p.sub, (eta != null ? fmtTime(eta) + ' \u00b7 ' : '') + fmtDist(p.d / 1609.34), { lat: p.lat, lon: p.lon, label: p.sub ? p.main + ', ' + p.sub : p.main, name: p.main, osm: p.osm, hours: p.hours, ranges: p.ranges, kind: p.kind, pid: p.pid, phone: p.phone, url: p.url, extra: p.extra, wikidata: p.wikidata, wiki: p.wiki, dbid: p.dbid }, { kind: p.kind, mine: p.mine, hours: hoursShort(st) });
       list.appendChild(li);
     });
     if (!showMore && more.length) {
@@ -2963,7 +2966,24 @@ function remember(p) {
   recent = [p].concat(recent.filter(r => r.label !== p.label)).slice(0, 6).map(r => ({ lat: r.lat, lon: r.lon, label: r.label, name: r.name }));
   store('map.recent', recent); drawQuick();
 }
-const isSaved = p => p && saved.some(s => s.label === p.label);
+// The same place, whichever search found it: the label differs between search services ("Starbucks, Blvd Benito
+// Juárez 200" vs "Starbucks, Rosarito, BC") and changes when you rename a saved spot, so places are matched by their
+// place-list id when both have one, otherwise by position: under 12 m apart, or under 150 m with the same first word
+// of the name (two shops side by side in a mall stay two places)
+function samePlace(a, b) {
+  if (!a || !b) return false;
+  if (a.dbid && b.dbid) return a.dbid === b.dbid;
+  if (!isFinite(a.lat) || !isFinite(b.lat)) return a.label === b.label;
+  const d = meters([a.lat, a.lon], [b.lat, b.lon]);
+  if (d < 12) return true;
+  const first = x => fold(x.name || (x.label || '').split(',')[0]).split(/[^a-z0-9]+/).filter(Boolean)[0] || '';
+  return d < 150 && !!first(a) && first(a) === first(b);
+}
+// What is kept for a saved place: enough to show it and to look it up again in the place list
+const keepPlace = p => { const o = { lat: p.lat, lon: p.lon, label: p.label, name: p.name || p.label.split(',')[0], at: Date.now() }; ['dbid', 'kind', 'phone', 'url'].forEach(k => { if (p[k]) o[k] = p[k]; }); return o; };
+// One copy of each place (earlier versions could save the same place twice under different labels)
+{ const n = saved.length; saved = saved.filter((p, i) => p && !saved.slice(0, i).some(o => samePlace(o, p))); if (saved.length !== n) store('map.saved', saved); }
+const isSaved = p => p && saved.some(s => samePlace(s, p));
 function syncSave() { $('save').classList.toggle('on', !!isSaved(pts.to)); }
 // Quick buttons: Home, Work, saved places, then where you go most; recent places only fill the gaps
 const ICON = { home: '<svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>', work: '<svg viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>', saved: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10z"/></svg>' };
@@ -5661,8 +5681,8 @@ document.querySelectorAll('[data-meet] button').forEach(b => b.onclick = () => {
 
 $('save').onclick = () => {
   const p = pts.to; if (!p || p.raw) return;
-  if (isSaved(p)) saved = saved.filter(s => s.label !== p.label);
-  else saved.push({ lat: p.lat, lon: p.lon, label: p.label, name: p.name || p.label.split(',')[0] });
+  if (isSaved(p)) saved = saved.filter(s => !samePlace(s, p));
+  else saved.push(keepPlace(p));
   store('map.saved', saved); syncSave(); drawQuick();
 };
 function dropVia() { pts.stops = []; stopsByHand = false; drawStopPins(); tempAvoid = null; }
