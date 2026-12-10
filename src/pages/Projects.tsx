@@ -104,6 +104,17 @@ const projects: Project[] = [
     },
   },
   {
+    title: "Factor Trail",
+    description:
+      "A strategy number puzzle I made about **division**: plan trails where each number divides the one before it " +
+      "(48 → 24 → 8 → 4). Trails are only checked when you let go, steady ratios and prime finishes earn bonuses, " +
+      "and you can see what falls in next.",
+    tags: ["JavaScript", "CSS Animation", "Browser Game"],
+    type: "games",
+    date: "2026-11-30",
+    links: { demo: "/factortrail" },
+  },
+  {
     title: "Stonemoth",
     description:
       'Created for Ludum Dare Game Jam 56 with the theme "Tiny Creatures". Working alongside ' +
@@ -179,7 +190,7 @@ const sections: { type: Project["type"]; label: string; blurb: string }[] = [
   { type: "web", label: "Websites", blurb: "Sites and shops I run or built" },
   { type: "apps", label: "Apps", blurb: "Things you can install and use daily" },
   { type: "tools", label: "Tools", blurb: "Free tools for money, music and fitness" },
-  { type: "games", label: "Games", blurb: "Game jam entries" },
+  { type: "games", label: "Games", blurb: "Play one here, plus my game jam entries" },
 ];
 
 const filterLabels: Record<string, string> = {
