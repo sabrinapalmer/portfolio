@@ -125,9 +125,52 @@ def cells(lat, lon, km):
     return ['c%03d%03d' % (i, j) for i in la for j in lo]
 
 
+def more_col(c):
+    """Whether this place file indexes each place's brand and town as well as its name (files built since Dec 2026)"""
+    try:
+        return any(r[1] == 'more' for r in c.execute('PRAGMA table_info(places)'))
+    except sqlite3.Error:
+        return False
+
+
+def tokens(t):
+    return [x for x in t.split(' ') if x]
+
+
+def text_score(words, nq, norm, more):
+    """How well a name (and, for the words not in it, the brand or town) answers what was typed. None: not a match.
+    The whole name scores most, then a name that starts with it, then words that start a word of the name, then
+    words found inside a longer word ("mart" in "smart"), and least, words found only in the brand or town."""
+    bare = lambda t: re.sub(r'^(the|el|la|los|las) ', '', t)
+    toks = tokens(norm)
+    s, in_name = 0.0, 0
+    for w in words:
+        if w in toks:
+            s += 14; in_name += 1
+        elif any(t.startswith(w) for t in toks):
+            s += 10; in_name += 1
+        elif w in norm:
+            s += 3; in_name += 1
+        elif more and w in more:
+            s += 5
+        else:
+            return None
+    if not in_name:
+        return None   # a town or brand alone is not a name search ("rosarito" is for the town, not every shop in it)
+    if norm == nq or bare(norm) == bare(nq):
+        s += 60
+    elif bare(norm).startswith(bare(nq)):
+        s += 30
+    if in_name == len(words):
+        s += 12   # every word in the name itself
+    return s - 0.4 * max(0, len(toks) - len(words))   # a short name that is all match beats a long one that just contains it
+
+
 def search(q, lat, lon, km, lim):
-    """Every word of the query in the name, accents and case ignored; the exact name first, then names that start
-    with it, then the rest, nearest first in each. Looks within 40 km first and only further when that finds too few."""
+    """Places whose name has the words typed (accents and case ignored), or whose name has some of them and whose
+    brand or town has the rest ("starbucks rosarito"). Ranked by how well the text matches, then by distance: a much
+    better match a little further away comes first, a slightly better one far away does not. Looks within 40 km first
+    and only further when that finds too few."""
     nq = fold(q)
     words = [w for w in nq.split(' ') if w]
     long_words = [w for w in words if len(w) >= 3]   # the name index works on 3-letter pieces
@@ -135,22 +178,34 @@ def search(q, lat, lon, km, lim):
         if len(nq) < 3:
             return []
         long_words = [nq]
+    c = db()
+    more = more_col(c)
+    sel = SEL + (', p.more' if more else ', NULL')
     hits = {}
     for r_km in sorted({min(km, 40), km}):
         sq = cells(lat, lon, r_km)
         if len(sq) > 400:
             continue
-        expr = ' AND '.join('norm : "%s"' % w for w in long_words) + ' AND cell : (' + ' OR '.join('"%s"' % c for c in sq) + ')'
+        if more:   # each word in the name, brand or town, and at least one of them in the name
+            expr = ' AND '.join('{norm more} : "%s"' % w for w in long_words) + ' AND norm : (' + ' OR '.join('"%s"' % w for w in long_words) + ')'
+        else:
+            expr = ' AND '.join('norm : "%s"' % w for w in long_words)
+        expr += ' AND cell : (' + ' OR '.join('"%s"' % x for x in sq) + ')'
         s, n, w, e = box(lat, lon, r_km)
-        for r in db().execute('SELECT ' + SEL + ' FROM places p WHERE p.rid IN (SELECT rowid FROM names WHERE names MATCH ? LIMIT 50000) '
-                              'AND p.lat BETWEEN ? AND ? AND p.lon BETWEEN ? AND ?', (expr, s, n, w, e)):
-            norm = r[-1]
-            if r[0] not in hits and all(x in norm for x in words):
-                hits[r[0]] = ((norm != nq), (not norm.startswith(nq)), dist(lat, lon, r[4], r[5]), r)
+        for r in c.execute('SELECT ' + sel + ' FROM places p WHERE p.rid IN (SELECT rowid FROM names WHERE names MATCH ? LIMIT 50000) '
+                           'AND p.lat BETWEEN ? AND ? AND p.lon BETWEEN ? AND ?', (expr, s, n, w, e)):
+            if r[0] in hits:
+                continue
+            ts = text_score(words, nq, r[-2], r[-1] or '')
+            if ts is None:
+                continue
+            d = dist(lat, lon, r[4], r[5])
+            # Distance costs points on a log scale: 1 km ~ 4, 10 km ~ 14, 100 km ~ 26
+            hits[r[0]] = (-(ts - 12 * math.log10(1 + d / 1000.0)), d, r)
         if len(hits) >= lim:
             break
-    out = sorted(hits.values(), key=lambda h: h[:3])[:lim]
-    return [row(h[3][:-1], h[2]) for h in out]
+    out = sorted(hits.values(), key=lambda h: h[:2])[:lim]
+    return [row(h[2][:len(COLS)], h[1]) for h in out]
 
 
 # ---------- Typos and spelling variants ("wallmart", "cosco", "in and out", "inn n out") ----------
