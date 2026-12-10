@@ -3997,6 +3997,24 @@ async function borderWaits() {
   try { const r = await fetch(API + '/border'); if (r.ok) { borderData = (await r.json()).ports; borderAt = Date.now(); } } catch (e) {}
   return borderData;
 }
+// The usual wait at each crossing for the next 8 hours (15-minute steps, from waits BrinaMaps' server records every
+// 15 minutes), so a trip that reaches the border later counts the line it will meet, not the one there now
+let borderUsual = null, borderUsualAt = 0;
+async function borderForecast() {
+  if (borderUsual && Date.now() - borderUsualAt < 600000) return borderUsual;
+  try { const r = await fetch(API + '/border?forecast=1'); if (r.ok) { const f = await r.json(); if (f && f.ports) { borderUsual = f; borderUsualAt = Date.now(); } } } catch (e) {}
+  return borderUsual;
+}
+// The wait expected `sec` seconds from now in one lane: the usual wait then, moved by how far today's line is from
+// usual right now; that difference fades over about two hours (a bad morning does not make the evening bad)
+function waitAhead(fc, number, lane, live, sec) {
+  const arr = fc && fc.ports && fc.ports[number] && fc.ports[number][lane];
+  if (!arr) return null;
+  const nowS = Date.now() / 1000, base = Math.floor(fc.at / 900) * 900, at = t => arr[Math.floor((nowS - base + t) / 900)];
+  const then = at(sec); if (then == null) return null;
+  const usualNow = at(0), off = live != null && usualNow != null ? live - usualNow : 0;
+  return Math.max(0, Math.round(then + off * Math.exp(-sec / 7200)));
+}
 // The same trimming as /api/border: crossings into the US from Mexico, cars only, each lane's wait
 function borderTrim(data) {
   const lane = l => !l ? null : { status: l.operational_status || '', minutes: l.delay_minutes === '' || l.delay_minutes == null ? null : +l.delay_minutes, open: l.lanes_open === '' ? null : +l.lanes_open, updated: l.update_time || '' };
@@ -4040,7 +4058,7 @@ async function checkBorder(list) {
   });
   const any = list.map(rt => (rt.border = crossingOf(rt))).some(b => b && b.north);
   if (!any) return;
-  const ports = await Promise.race([borderWaits(), pause(3000).then(() => null)]);
+  const [ports, fc] = await Promise.all([Promise.race([borderWaits(), pause(3000).then(() => null)]), Promise.race([borderForecast(), pause(3000).then(() => null)])]);
   if (!ports) return;
   list.forEach(rt => {
     const b = rt.border; if (!b || !b.north) return;
@@ -4057,6 +4075,23 @@ async function checkBorder(list) {
     b.mine = lk; b.laneKey = use || lk; b.lane = LANES[b.laneKey]; b.wait = use ? l.minutes : null; b.status = l ? l.status : ''; b.updated = l ? l.updated : '';
     b.closed = !use && (/closed/i.test(hit.status) || /closed|n\/a/i.test(b.status || ''));
     b.yours = use && use !== lk ? { lane: LANES[lk], wait: open(lk) ? open(lk).minutes : null } : null;
+    // Reaching the line more than 20 minutes from now: count the wait expected then. Not while navigating close to it.
+    b.ahead = false; b.waitNow = null; b.leave = null;
+    if (!b.closed && fc && b.eta > 1200) {
+      const g = waitAhead(fc, hit.number, b.laneKey, b.wait, b.eta);
+      if (g != null) { b.waitNow = b.wait; b.wait = g; b.ahead = true; }
+    }
+    // Planning (not driving yet): a later start that meets a much shorter line, within the next 4 hours
+    if (!b.closed && fc && !nav && b.wait != null) {
+      const later = [];
+      for (let d = 15; d <= 240; d += 15) {
+        const g = waitAhead(fc, hit.number, b.laneKey, b.waitNow != null ? b.waitNow : b.wait, b.eta + d * 60);
+        if (g != null) later.push({ d, wait: g });
+      }
+      // the earliest start within 5 minutes of the shortest line, so it never says "wait 3 hours" to save 4 minutes
+      const least = Math.min(...later.map(x => x.wait)), best = later.find(x => x.wait <= least + 5);
+      if (best && b.wait - best.wait >= 15) b.leave = best;
+    }
     // Other crossings within about 60 km, with the shortest line your pass lets you use there, so a quicker port shows
     const here = PORTS.find(([n]) => n.toLowerCase() === b.port.toLowerCase());
     b.others = here ? PORTS.filter(([n, , la, lo]) => n !== here[0] && meters([here[2], here[3]], [la, lo]) < 60000).map(([n, c]) => {
@@ -4096,8 +4131,11 @@ function borderRows(rt, short) {   // [label, value] rows for the border on this
   const lane = b.lane || 'Regular', rows = short ? [] : [['Crossing', name]];
   rows.push(['Time to the line', fmtTime(b.eta) + ' \u00b7 ' + clock(b.eta)]);
   const known = b.wait != null || b.closed;   // with no wait reported, no lane name either
-  rows.push([LANG === 'es' ? 'En la fila' + (known ? ' (' + tr(lane) + ')' : '') : 'In line' + (known ? ' (' + lane + ')' : ''), b.closed ? tr('Closed now') : b.wait == null ? tr('No time reported') : b.wait ? 'about ' + fmtTime(b.wait * 60) : tr('No wait')]);
+  const inLine = b.ahead ? (LANG === 'es' ? 'En la fila al llegar' : 'In line when you get there') : LANG === 'es' ? 'En la fila' : 'In line';
+  const nowNote = b.ahead ? (b.waitNow != null ? (LANG === 'es' ? ' (ahora ' : ' (now ') + fmtTime(b.waitNow * 60) + ')' : LANG === 'es' ? ' (lo usual)' : ' (usual)') : '';
+  rows.push([inLine + (known ? ' (' + (LANG === 'es' ? tr(lane) : lane) + ')' : ''), b.closed ? tr('Closed now') : b.wait == null ? tr('No time reported') : (b.wait ? 'about ' + fmtTime(b.wait * 60) : tr('No wait')) + nowNote]);
   if (!b.closed && b.wait != null) rows.push(['Across', 'about ' + clock(b.eta + b.wait * 60)]);
+  if (b.leave) rows.push([(LANG === 'es' ? 'Sal a las ' : 'Leave at ') + clock(b.leave.d * 60), LANG === 'es' ? 'unos ' + fmtTime(b.leave.wait * 60) + ' en la fila' : 'about ' + fmtTime(b.leave.wait * 60) + ' in line']);
   if (b.yours && !short) rows.push([laneWait(b.yours.lane), waitOf(b.yours.wait)]);
   return rows;
 }
