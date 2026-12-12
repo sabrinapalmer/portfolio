@@ -41,6 +41,7 @@ jobs:
         env:
           OUT_DIR: ${{ runner.temp }}/out
           FIRMS_KEY: ${{ secrets.FIRMS_KEY }}
+          MAX_BACKFILL_DAYS: '400'   # a full year is ~75 requests and about 2 minutes; later runs only fetch the newest days
         run: |
           if [ -n "$FIRMS_KEY" ]; then echo "FIRMS_KEY is set"; else echo "::warning::FIRMS_KEY secret not set: fire layer covers only the last 7 days"; fi
           node scripts/quakes/fires.mjs

@@ -9,7 +9,7 @@
 // fires-cache.json.gz (on the quakes-data branch, next to the output) and each run only fetches what's missing.
 //   - Always: the keyless 7-day global file, which refreshes the last week.
 //   - With FIRMS_KEY (a free FIRMS map key): fills older missing days through the area API, newest first, at most
-//     MAX_BACKFILL_DAYS per run, so a full year builds up over a few daily runs without hammering the service.
+//     MAX_BACKFILL_DAYS per run (the workflow allows a whole year, about 75 requests; after that only new days are missing).
 //
 // Env: OUT_DIR (default public/quakes; reads the previous cache and volcano list from there if present),
 //      FIRMS_KEY, QUAKE_DAYS (365), MAX_BACKFILL_DAYS (60)
