@@ -50,7 +50,7 @@ jobs:
           rm -rf .git && git init -q -b quakes-data
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          printf '# Quakes data\n\nBuilt daily by .github/workflows/quakes.yml on the default branch. Do not edit; every run replaces this branch.\nSource: U.S. Geological Survey earthquake catalog (public domain).\n' > README.md
+          printf '# Quakes data\n\nBuilt daily by .github/workflows/quakes.yml on the default branch. Do not edit; every run replaces this branch.\nSources: U.S. Geological Survey earthquake catalog (public domain); NASA FIRMS active fire data (VIIRS, NOAA-20); Smithsonian Global Volcanism Program, Volcanoes of the World.\n' > README.md
           git add -A
           git commit -q -m "Quakes data $(date -u +%Y-%m-%d)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" quakes-data
