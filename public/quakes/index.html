@@ -901,13 +901,14 @@ function drawSeason() {
       const bi = Math.floor((70 - (Math.floor(cell / 360) - 90) - 1) / 10); if (bi >= 0 && bi < bands.length) grid[bi][wk] += n[j];
     }
   });
-  const max = Math.max(2, d3.max(grid, (r) => d3.max(r)) || 1);
-  const color = d3.scaleSequentialLog([1, max], d3.interpolateRgbBasis(['#2a1430', '#8a1f4d', C.fire, '#ffc6da']));
+  // Each latitude row is scaled to its own peak week, so what shows is *when* each band burns, not how much.
+  const ramp = d3.interpolateRgbBasis(['#1a1430', '#5c1838', '#a8255c', C.fire, '#ffc6da']);
+  const rowMax = grid.map((r) => d3.max(r) || 0);
   const jump = (wk) => { setPlaying(false); moveCursor(Math.min(endT(), (wk * 7 + 7) * DAY_MIN)); };
   const g = svg.append('g');
   grid.forEach((row, bi) => row.forEach((v, wk) => g.append('rect').attr('x', m.l + wk * cw).attr('y', m.t + bi * ch).attr('width', Math.max(1, cw - 1)).attr('height', ch - 1).attr('rx', 1.5)
-    .attr('fill', !has[wk] ? 'rgba(255,255,255,0.03)' : v ? color(v) : '#141b33').attr('class', 'hit')
-    .on('pointermove', (e) => showTip(e, `<b>${has[wk] ? fmtInt(v) + ' fire detections' : 'no fire data yet'}</b><br><span class="m">${bandLabel(bands[bi])} · week of ${fmtShort(dayDate(wk * 7))}</span>`))
+    .attr('fill', !has[wk] ? 'rgba(255,255,255,0.03)' : v && rowMax[bi] ? ramp(Math.sqrt(v / rowMax[bi])) : '#141b33').attr('class', 'hit')
+    .on('pointermove', (e) => showTip(e, `<b>${has[wk] ? fmtInt(v) + ' fire detections' : 'no fire data yet'}</b><br><span class="m">${bandLabel(bands[bi])} · week of ${fmtShort(dayDate(wk * 7))}${has[wk] && rowMax[bi] ? `<br>${Math.round(v / rowMax[bi] * 100)}% of this band’s busiest week` : ''}</span>`))
     .on('pointerleave', hideTip).on('click', () => jump(wk))));
   bands.forEach((b, bi) => svg.append('text').attr('x', m.l - 8).attr('y', m.t + bi * ch + ch / 2 + 4).attr('text-anchor', 'end').attr('fill', 'var(--ink-2)').attr('font-size', 11).text(bandLabel(b)));
   svg.append('line').attr('x1', m.l).attr('x2', w - m.r).attr('y1', m.t + 7 * ch - 0.5).attr('y2', m.t + 7 * ch - 0.5).attr('stroke', 'var(--ink-2)').attr('stroke-dasharray', '3 3').attr('pointer-events', 'none');
@@ -923,7 +924,7 @@ function drawSeason() {
     svg.append('text').attr('x', X).attr('y', h - 6).attr('fill', 'var(--ink-3)').attr('font-size', 11).text(d3.utcFormat(mo.getUTCMonth() ? '%b' : '%b %Y')(mo)); lastX = X;
   }
   svg.append('rect').attr('x', m.l + cursorWeek() * cw - 1.5).attr('y', m.t - 2).attr('width', cw + 2).attr('height', qy + qRowH - m.t + 4).attr('fill', 'none').attr('stroke', 'var(--ink)').attr('stroke-width', 1.5).attr('rx', 2).attr('pointer-events', 'none');
-  $('season-sub').textContent = `Fire detections each week by latitude band${z ? ', in view' : ''}. Fires move north and south with the dry seasons, while earthquakes (bottom row) keep the same pace all year. Click a week to jump there.`;
+  $('season-sub').textContent = `Fire detections each week by latitude band${z ? ', in view' : ''}, each band shaded against its own busiest week. Fire season moves north and south with the dry seasons, while earthquakes (bottom row) keep the same pace all year. Click a week to jump there.`;
 }
 let seasonKey = '';
 function maybeSeason() {
