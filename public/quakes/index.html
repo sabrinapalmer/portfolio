@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Year of Earthquakes · Sabrina Palmer</title>
+<meta name="description" content="Every magnitude 2.5+ earthquake on Earth from the last 365 days, replayed on a map. Updated daily from the USGS catalog.">
+<meta property="og:title" content="A Year of Earthquakes">
+<meta property="og:description" content="Every magnitude 2.5+ earthquake on Earth from the last 365 days, replayed on a map.">
+<link rel="icon" href="/favicon-32x32.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+:root{
+  color-scheme:dark;
+  --surface:#0b1020; --surface-2:#121a33; --land:#18213d; --land-edge:#26325a; --plate:#4b5a95;
+  --ink:#eef1fa; --ink-2:#9aa3c0; --ink-3:#6b7497; --grid:#1f2847;
+  --shallow:#ffd08a; --mid:#f78a3c; --deep:#c2410c;
+  --accent:#7ee0ff; --bar:#8f9bc4; --bar-dim:#2a3458;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:1280px;margin:0 auto;padding:20px 20px 60px}
+.home{display:inline-block;font-size:14px;text-decoration:none;opacity:.75}.home:hover{opacity:1}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin:10px 0 18px}
+h1{margin:0;font-size:clamp(30px,5.4vw,56px);line-height:1.02;letter-spacing:-.03em;font-weight:800}
+h1 .wob{display:inline-block;background:linear-gradient(90deg,var(--shallow),var(--mid),var(--deep),var(--mid),var(--shallow));background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 9s linear infinite}
+@keyframes shimmer{to{background-position:300% 0}}
+.lede{margin:8px 0 0;color:var(--ink-2);max-width:640px}
+h2{font-size:18px;margin:0 0 2px;letter-spacing:-.01em}
+.sub{margin:0 0 12px;color:var(--ink-2);font-size:14px}
+
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.tile{background:var(--surface-2);border:1px solid var(--grid);border-radius:14px;padding:12px 14px;min-width:0}
+.tile .k{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-2)}
+.tile .v{font-size:clamp(22px,3vw,32px);font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.tile .d{font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:0 0 10px}
+.play{width:46px;height:46px;border-radius:50%;border:0;background:var(--ink);color:var(--surface);cursor:pointer;display:grid;place-items:center;transition:transform .15s}
+.play:hover{transform:scale(1.07)}.play:active{transform:scale(.95)}
+.play svg{width:18px;height:18px}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:20px;min-width:9.5em}
+.group{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
+.chip{border:1px solid var(--grid);background:transparent;color:var(--ink-2);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink);font-weight:650}
+.chip:focus-visible,.play:focus-visible,.timeline:focus-visible,.top li button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.stage{position:relative;border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 50% 40%,#111a36 0%,var(--surface) 70%);border:1px solid var(--grid)}
+.stage canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+.legend{position:absolute;left:14px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink-2);background:rgba(11,16,32,.72);padding:7px 11px;border-radius:10px;backdrop-filter:blur(4px)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.legend .sz i{background:transparent;border:1.5px solid var(--ink-2)}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink-2);font-size:15px}
+
+.timeline{position:relative;height:96px;margin-top:10px;cursor:ew-resize;touch-action:none;border-radius:10px}
+.timeline canvas{width:100%;height:100%;display:block}
+
+.tip{position:fixed;pointer-events:none;z-index:10;background:#f6f7fb;color:#151a2c;border-radius:10px;padding:8px 11px;font-size:13px;line-height:1.35;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:280px;opacity:0;transition:opacity .1s}
+.tip b{font-size:15px}
+.tip .m{color:#555d78}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:28px}
+.card{background:var(--surface-2);border:1px solid var(--grid);border-radius:16px;padding:16px 16px 10px}
+.card svg{display:block;width:100%;height:auto;overflow:visible}
+.axis text{fill:var(--ink-2);font-size:11px;font-variant-numeric:tabular-nums}
+.axis line,.axis path{stroke:var(--grid)}
+.gridline{stroke:var(--grid)}
+.top{list-style:none;margin:0;padding:0;counter-reset:n}
+.top li button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:3.4em 1fr auto;gap:10px;align-items:baseline;width:100%;padding:7px 8px;border-radius:8px;cursor:pointer}
+.top li button:hover{background:rgba(255,255,255,.05)}
+.top .mg{font-weight:800;font-variant-numeric:tabular-nums}
+.top .pl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .dt{color:var(--ink-2);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.foot{margin-top:28px;color:var(--ink-3);font-size:13px;display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between}
+.btn{border:1px solid var(--grid);background:transparent;color:var(--ink);border-radius:999px;padding:7px 14px;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--ink-2)}
+.err{color:#ffb4a8}
+
+@media (max-width:860px){.tiles{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+@media (max-width:640px){.stage{overflow:visible;margin-bottom:var(--legend-h,96px)}.legend{left:0;right:0;bottom:auto;top:calc(100% + 8px);background:none;padding:0;backdrop-filter:none}.timeline{margin-top:12px}}
+@media (prefers-reduced-motion:reduce){h1 .wob{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="home" href="/">← sabrinapalmer.com</a>
+  <header>
+    <div>
+      <h1>A year of <span class="wob">earthquakes</span></h1>
+      <p class="lede" id="lede">Every magnitude 2.5+ earthquake on Earth from the last 365 days, replayed. Watch the edges of the tectonic plates draw themselves.</p>
+    </div>
+  </header>
+
+  <section class="tiles" aria-label="Summary">
+    <div class="tile"><div class="k">Earthquakes</div><div class="v" id="s-count">–</div><div class="d" id="s-count-d">&nbsp;</div></div>
+    <div class="tile"><div class="k">Largest</div><div class="v" id="s-big">–</div><div class="d" id="s-big-d">&nbsp;</div></div>
+    <div class="tile"><div class="k">Busiest day</div><div class="v" id="s-day">–</div><div class="d" id="s-day-d">&nbsp;</div></div>
+    <div class="tile"><div class="k">Deepest</div><div class="v" id="s-deep">–</div><div class="d" id="s-deep-d">&nbsp;</div></div>
+  </section>
+
+  <div class="controls">
+    <button class="play" id="play" aria-label="Play"><svg viewBox="0 0 20 20" id="play-icon"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg></button>
+    <div class="clock" id="clock" aria-live="off">–</div>
+    <div class="group" role="group" aria-label="Minimum magnitude">Magnitude
+      <button class="chip" data-mag="25" aria-pressed="true">2.5+</button>
+      <button class="chip" data-mag="40" aria-pressed="false">4+</button>
+      <button class="chip" data-mag="50" aria-pressed="false">5+</button>
+      <button class="chip" data-mag="60" aria-pressed="false">6+</button>
+    </div>
+    <div class="group" role="group" aria-label="Playback speed">Speed
+      <button class="chip" data-speed="3" aria-pressed="false">Slow</button>
+      <button class="chip" data-speed="9" aria-pressed="true">Normal</button>
+      <button class="chip" data-speed="30" aria-pressed="false">Fast</button>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="c-base"></canvas><canvas id="c-dots"></canvas><canvas id="c-fx"></canvas>
+    <div class="loading" id="loading">Loading a year of earthquakes…</div>
+    <div class="legend" aria-label="Legend">
+      <span><i style="background:var(--shallow)"></i>Shallow, 0–70 km</span>
+      <span><i style="background:var(--mid)"></i>Intermediate, 70–300 km</span>
+      <span><i style="background:var(--deep)"></i>Deep, 300+ km</span>
+      <span class="sz"><i style="width:6px;height:6px"></i><i style="width:14px;height:14px"></i>Size = magnitude</span>
+      <span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--plate)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Plate boundary</span>
+    </div>
+  </div>
+  <div class="timeline" id="timeline" tabindex="0" role="slider" aria-label="Date" aria-valuemin="0" aria-valuemax="365" aria-valuenow="0"><canvas id="c-time"></canvas></div>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Ten times rarer, every step up</h2>
+      <p class="sub">Quakes per half-magnitude, log scale. From magnitude 4.5 up, each whole step is about 10× less common (the Gutenberg–Richter law). Smaller quakes are only caught where seismometers are dense, mostly in the US, so the low end is undercounted.</p>
+      <svg id="gr" viewBox="0 0 560 260" role="img" aria-label="Earthquake counts by magnitude"></svg>
+    </section>
+    <section class="card">
+      <h2>How deep they start</h2>
+      <p class="sub">Quakes per 25 km of depth, log scale. Deep ones happen only where one plate dives under another.</p>
+      <svg id="depth" viewBox="0 0 560 260" role="img" aria-label="Earthquake counts by depth"></svg>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>The biggest ten</h2>
+    <p class="sub">Click one to jump the map to that moment.</p>
+    <ol class="top" id="top"></ol>
+  </section>
+
+  <div class="foot">
+    <span id="credit">Data: U.S. Geological Survey earthquake catalog, refreshed daily. Plate boundaries: Bird (2003), via github.com/fraxen/tectonicplates.</span>
+    <button class="btn" id="csv">Download shown quakes as CSV</button>
+  </div>
+</div>
+<div class="tip" id="tip" role="status"></div>
+
+<script>
+(() => {
+const RAW = 'https://raw.githubusercontent.com/sabrinapalmer/portfolio/quakes-data/data.json';
+const DAY_MIN = 1440;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const COL = { shallow: css('--shallow'), mid: css('--mid'), deep: css('--deep'), surface: css('--surface'),
+  land: css('--land'), edge: css('--land-edge'), plate: css('--plate'), ink: css('--ink'), ink2: css('--ink-2'),
+  ink3: css('--ink-3'), grid: css('--grid'), bar: css('--bar'), barDim: css('--bar-dim'), accent: css('--accent') };
+const depthColor = (d) => d < 70 ? COL.shallow : d < 300 ? COL.mid : COL.deep;
+const $ = (id) => document.getElementById(id);
+const fmtInt = d3.format(',');
+const fmtDate = d3.utcFormat('%b %-d, %Y');
+const fmtShort = d3.utcFormat('%b %-d');
+
+let D, N, start0, days;                 // data
+let px, py, rad;                        // projected positions + radii (CSS px)
+let minMag = 25, speed = 9;              // filter (mag ×10), days per second
+let cursor = 0, drawnTo = -1, playing = false, lastTs = 0;
+let W = 0, H = 0, dpr = 1, projection, pulses = [], labels = [], highlight = -1;
+let bigOrder;                           // indices sorted by magnitude ascending (draw big on top)
+let land, plates, dayCounts, dayBiggest;
+
+const cBase = $('c-base'), cDots = $('c-dots'), cFx = $('c-fx'), cTime = $('c-time');
+const xBase = cBase.getContext('2d'), xDots = cDots.getContext('2d'), xFx = cFx.getContext('2d'), xTime = cTime.getContext('2d');
+
+async function load() {
+  const get = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  // Same-origin first (vercel.json proxies it); straight from GitHub when running locally.
+  const data = await get('/quakes/data.json').catch(() => get(RAW));
+  [land, plates] = await Promise.all([get('/quakes/land.json'), get('/quakes/plates.json')]);
+  return data;
+}
+
+function radius(m10) { const m = m10 / 10; return 0.6 + Math.pow(Math.max(0, m - 2.5), 1.8) * 0.55; }
+
+function setup(data) {
+  D = data; N = D.count; start0 = Date.parse(D.start);
+  days = Math.round((Date.parse(D.end) - start0) / 864e5);
+  bigOrder = d3.range(N).sort((a, b) => D.mag[a] - D.mag[b]);
+  $('timeline').setAttribute('aria-valuemax', days);
+  $('lede').textContent = `Every magnitude ${D.minMag}+ earthquake on Earth from ${fmtDate(new Date(start0))} to ${fmtDate(new Date(Date.parse(D.end) - 1))}, replayed. Watch the edges of the tectonic plates draw themselves.`;
+  $('credit').textContent = `Data: U.S. Geological Survey earthquake catalog, updated ${fmtDate(new Date(D.generated))}. Plate boundaries: Bird (2003), via github.com/fraxen/tectonicplates.`;
+  $('loading').remove();
+  computeDaily(); resize(); drawCharts(); drawTop();
+  if (reduceMotion) { cursor = D.t[N - 1] + 1; fullRedraw(); updateUI(); }
+  else { cursor = 0; setPlaying(true); }
+}
+
+// ---------- map ----------
+function resize() {
+  const stage = $('stage');
+  W = stage.clientWidth; H = Math.round(W * 0.49);
+  stage.style.height = H + 'px';
+  stage.style.setProperty('--legend-h', (stage.querySelector('.legend').offsetHeight + 12) + 'px');
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  for (const c of [cBase, cDots, cFx]) { c.width = W * dpr; c.height = H * dpr; }
+  projection = d3.geoEqualEarth().rotate([-150, 0]).fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' });
+  // Centered on the Pacific so the Ring of Fire sits whole in the middle of the map.
+  const s = W / 1200;
+  px = new Float32Array(N); py = new Float32Array(N); rad = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const p = projection([D.lon[i] / 100, D.lat[i] / 100]);
+    px[i] = p[0]; py[i] = p[1]; rad[i] = Math.max(0.6, radius(D.mag[i]) * Math.max(0.55, s));
+  }
+  drawBase(); fullRedraw(); resizeTimeline();
+}
+
+function drawBase() {
+  const x = xBase; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  const path = d3.geoPath(projection, x);
+  x.beginPath(); path({ type: 'Sphere' }); x.fillStyle = 'rgba(255,255,255,0.015)'; x.fill();
+  x.strokeStyle = COL.grid; x.lineWidth = 1; x.stroke();
+  x.beginPath(); path(d3.geoGraticule10()); x.strokeStyle = 'rgba(255,255,255,0.035)'; x.lineWidth = 0.6; x.stroke();
+  x.beginPath(); path(land); x.fillStyle = COL.land; x.fill(); x.strokeStyle = COL.edge; x.lineWidth = 0.6; x.stroke();
+  x.beginPath(); path(plates); x.setLineDash([4, 3]); x.strokeStyle = COL.plate; x.globalAlpha = 0.55; x.lineWidth = 1;
+  x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
+}
+
+function dot(x, i) {
+  const r = rad[i];
+  x.globalAlpha = D.mag[i] >= 55 ? 0.95 : D.mag[i] >= 45 ? 0.75 : 0.5;
+  x.fillStyle = depthColor(D.depth[i]);
+  x.beginPath(); x.arc(px[i], py[i], r, 0, 6.2832); x.fill();
+  if (r > 4) { x.globalAlpha = 1; x.lineWidth = 1.5; x.strokeStyle = COL.surface; x.stroke(); }
+}
+
+function fullRedraw() {
+  const x = xDots; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  for (const i of bigOrder) if (D.t[i] <= cursor && D.mag[i] >= minMag) dot(x, i);
+  x.globalAlpha = 1; drawnTo = lastIndexBefore(cursor);
+}
+
+function lastIndexBefore(t) { return d3.bisectRight(D.t, t) - 1; }
+
+// Moving forward only adds quakes; anything else repaints the whole layer.
+function advanceTo(t) {
+  if (t < cursor) { cursor = t; fullRedraw(); return; }
+  const x = xDots; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const to = lastIndexBefore(t);
+  for (let i = drawnTo + 1; i <= to; i++) {
+    if (D.mag[i] < minMag) continue;
+    dot(x, i);
+    if (playing && !reduceMotion) {
+      if (D.mag[i] >= 40) pulses.push({ i, born: performance.now() });
+      if (D.mag[i] >= 65 && D.named[i]) labels.push({ i, born: performance.now() });
+    }
+  }
+  x.globalAlpha = 1; drawnTo = to; cursor = t;
+}
+
+function drawFx(now) {
+  const x = xFx; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  pulses = pulses.filter((p) => now - p.born < (D.mag[p.i] >= 55 ? 2400 : 900));
+  for (const p of pulses) {
+    const big = D.mag[p.i] >= 55, life = big ? 2400 : 900, k = (now - p.born) / life;
+    const r = rad[p.i] + (big ? 10 + (D.mag[p.i] - 55) * 1.5 : 6) * Math.sqrt(k) * Math.max(0.6, W / 1200);
+    x.globalAlpha = (1 - k) * (big ? 0.9 : 0.3); x.strokeStyle = depthColor(D.depth[p.i]); x.lineWidth = big ? 2 : 1;
+    x.beginPath(); x.arc(px[p.i], py[p.i], r, 0, 6.2832); x.stroke();
+  }
+  labels = labels.filter((l) => now - l.born < 3500);
+  x.font = '600 13px ui-sans-serif,system-ui,sans-serif'; x.textBaseline = 'middle';
+  for (const l of labels) {
+    const k = (now - l.born) / 3500; x.globalAlpha = k < 0.8 ? 1 : (1 - k) / 0.2;
+    const txt = `M${(D.mag[l.i] / 10).toFixed(1)} · ${shortPlace(D.named[l.i][0])}`;
+    const tw = x.measureText(txt).width, lx = Math.min(px[l.i] + 14, W - tw - 16), ly = py[l.i] - 16;
+    x.fillStyle = 'rgba(11,16,32,.82)'; roundRect(x, lx - 7, ly - 11, tw + 14, 22, 11); x.fill();
+    x.fillStyle = COL.ink; x.fillText(txt, lx, ly);
+  }
+  if (highlight >= 0) {
+    const i = highlight, r = rad[i] + 6 + 4 * Math.sin(now / 220);
+    x.globalAlpha = 1; x.strokeStyle = COL.accent; x.lineWidth = 2;
+    x.beginPath(); x.arc(px[i], py[i], r, 0, 6.2832); x.stroke();
+  }
+  x.globalAlpha = 1;
+}
+function roundRect(x, a, b, w, h, r) { x.beginPath(); x.roundRect ? x.roundRect(a, b, w, h, r) : x.rect(a, b, w, h); }
+function shortPlace(p) { const c = p.lastIndexOf(', '); return c > 0 ? p.slice(c + 2) : p.replace(/^\d+ km [NSEW]+ of /, ''); }
+
+// ---------- loop ----------
+function frame(ts) {
+  const dt = lastTs ? Math.min(100, ts - lastTs) : 16; lastTs = ts;
+  if (playing) {
+    const end = D.t[N - 1] + 1;
+    const next = Math.min(end, cursor + (dt / 1000) * speed * DAY_MIN);
+    advanceTo(next);
+    if (next >= end) setPlaying(false);
+    updateUI();
+  }
+  drawFx(ts);
+  requestAnimationFrame(frame);
+}
+
+function setPlaying(p) {
+  if (p && cursor >= D.t[N - 1]) { cursor = 0; fullRedraw(); }
+  playing = p; if (p) highlight = -1; else { pulses = []; labels = []; }
+  $('play').setAttribute('aria-label', p ? 'Pause' : 'Play');
+  $('play-icon').innerHTML = p ? '<rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor"/><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor"/>'
+    : '<path d="M5 3l12 7-12 7z" fill="currentColor"/>';
+}
+
+// ---------- stats ----------
+function updateUI() {
+  $('clock').textContent = fmtDate(new Date(start0 + Math.min(cursor, days * DAY_MIN - 1) * 6e4));
+  $('timeline').setAttribute('aria-valuenow', Math.floor(cursor / DAY_MIN));
+  $('timeline').setAttribute('aria-valuetext', $('clock').textContent);
+  let n = 0, big = -1, deep = -1;
+  const to = lastIndexBefore(cursor);
+  for (let i = 0; i <= to; i++) {
+    if (D.mag[i] < minMag) continue; n++;
+    if (big < 0 || D.mag[i] > D.mag[big]) big = i;
+    if (deep < 0 || D.depth[i] > D.depth[deep]) deep = i;
+  }
+  $('s-count').textContent = fmtInt(n);
+  $('s-count-d').textContent = `magnitude ${minMag / 10}+ so far`;
+  $('s-big').textContent = big < 0 ? '–' : 'M' + (D.mag[big] / 10).toFixed(1);
+  $('s-big-d').textContent = big < 0 ? ' ' : placeOf(big) + ' · ' + fmtShort(timeOf(big));
+  $('s-deep').textContent = deep < 0 ? '–' : fmtInt(D.depth[deep]) + ' km';
+  $('s-deep-d').textContent = deep < 0 ? ' ' : placeOf(deep);
+  const lastDay = Math.floor(cursor / DAY_MIN);
+  let bd = -1; for (let d = 0; d <= Math.min(lastDay, days - 1); d++) if (bd < 0 || dayCounts[d] > dayCounts[bd]) bd = d;
+  $('s-day').textContent = bd < 0 ? '–' : fmtInt(dayCounts[bd]);
+  $('s-day-d').textContent = bd < 0 ? ' ' : `${dayCounts[bd] === 1 ? 'quake' : 'quakes'} on ${fmtDate(new Date(start0 + bd * 864e5))}` + (dayBiggest[bd] >= 0 && D.named[dayBiggest[bd]] ? ` · ${shortPlace(D.named[dayBiggest[bd]][0])}` : '');
+  drawTimeline();
+}
+const timeOf = (i) => new Date(start0 + D.t[i] * 6e4);
+function placeOf(i) { return D.named[i] ? D.named[i][0] : `${Math.abs(D.lat[i] / 100).toFixed(1)}°${D.lat[i] >= 0 ? 'N' : 'S'}, ${Math.abs(D.lon[i] / 100).toFixed(1)}°${D.lon[i] >= 0 ? 'E' : 'W'}`; }
+
+function computeDaily() {
+  dayCounts = new Int32Array(days); dayBiggest = new Int32Array(days).fill(-1);
+  for (let i = 0; i < N; i++) {
+    if (D.mag[i] < minMag) continue;
+    const d = Math.min(days - 1, Math.floor(D.t[i] / DAY_MIN));
+    dayCounts[d]++; if (dayBiggest[d] < 0 || D.mag[i] > D.mag[dayBiggest[d]]) dayBiggest[d] = i;
+  }
+}
+
+// ---------- timeline ----------
+let TW = 0, TH = 96;
+const TPAD = { l: 8, r: 8, t: 22, b: 18 };
+function resizeTimeline() { TW = $('timeline').clientWidth; cTime.width = TW * dpr; cTime.height = TH * dpr; drawTimeline(); }
+function tx(day) { return TPAD.l + (day / days) * (TW - TPAD.l - TPAD.r); }
+function drawTimeline() {
+  if (!TW) return;
+  const x = xTime; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, TW, TH);
+  const max = d3.max(dayCounts) || 1, h = TH - TPAD.t - TPAD.b, bw = Math.max(1, (TW - TPAD.l - TPAD.r) / days - 1);
+  const cd = cursor / DAY_MIN;
+  for (let d = 0; d < days; d++) {
+    const v = dayCounts[d]; if (!v) continue;
+    const bh = Math.max(1.5, (v / max) * h);
+    x.fillStyle = d < cd ? COL.bar : COL.barDim;
+    roundTop(x, tx(d), TPAD.t + h - bh, bw, bh, Math.min(2, bw / 2));
+  }
+  // month ticks
+  x.fillStyle = COL.ink3; x.font = '11px ui-sans-serif,system-ui,sans-serif'; x.textBaseline = 'alphabetic';
+  const s = new Date(start0); let lastX = -99;
+  for (const m of d3.utcMonth.range(d3.utcMonth.ceil(s), new Date(start0 + days * 864e5))) {
+    const d = (m - start0) / 864e5, X = tx(d);
+    const label = d3.utcFormat(m.getUTCMonth() || TW < 640 ? '%b' : '%b %Y')(m), w = x.measureText(label).width;
+    if (X + w > TW - 4 || X < lastX + 6) continue;
+    x.fillText(label, X, TH - 4); lastX = X + w;
+  }
+  // M7+ markers
+  for (let i = 0; i < N; i++) if (D.mag[i] >= 70) {
+    const X = tx(D.t[i] / DAY_MIN);
+    x.fillStyle = D.t[i] <= cursor ? COL.shallow : COL.ink3;
+    x.beginPath(); x.moveTo(X, TPAD.t - 4); x.lineTo(X - 4, TPAD.t - 11); x.lineTo(X + 4, TPAD.t - 11); x.fill();
+  }
+  x.fillStyle = COL.ink3; x.fillText('▼ magnitude 7+', TPAD.l, 11);
+  // playhead
+  const X = tx(Math.min(cd, days));
+  x.strokeStyle = COL.ink; x.lineWidth = 2; x.beginPath(); x.moveTo(X, TPAD.t - 14); x.lineTo(X, TPAD.t + h + 2); x.stroke();
+  x.fillStyle = COL.ink; x.beginPath(); x.arc(X, TPAD.t - 14, 4, 0, 6.2832); x.fill();
+}
+function roundTop(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a, b + h); x.lineTo(a, b + r); x.quadraticCurveTo(a, b, a + r, b); x.lineTo(a + w - r, b); x.quadraticCurveTo(a + w, b, a + w, b + r); x.lineTo(a + w, b + h); x.fill(); }
+
+function scrubTo(clientX) {
+  const r = $('timeline').getBoundingClientRect();
+  const d = Math.max(0, Math.min(days, ((clientX - r.left - TPAD.l) / (TW - TPAD.l - TPAD.r)) * days));
+  setPlaying(false); highlight = -1;
+  const t = Math.round(d * DAY_MIN); if (t >= cursor) advanceTo(t); else { cursor = t; fullRedraw(); }
+  updateUI();
+}
+{
+  const tl = $('timeline'); let down = false;
+  tl.addEventListener('pointerdown', (e) => { down = true; tl.setPointerCapture(e.pointerId); scrubTo(e.clientX); });
+  tl.addEventListener('pointermove', (e) => {
+    if (down) scrubTo(e.clientX);
+    const r = tl.getBoundingClientRect(), d = Math.floor(((e.clientX - r.left - TPAD.l) / (TW - TPAD.l - TPAD.r)) * days);
+    if (d >= 0 && d < days) {
+      const b = dayBiggest[d];
+      showTip(e, `<b>${fmtInt(dayCounts[d])} ${dayCounts[d] === 1 ? 'quake' : 'quakes'}</b><br><span class="m">${fmtDate(new Date(start0 + d * 864e5))}</span>` +
+        (b >= 0 ? `<br>Largest: M${(D.mag[b] / 10).toFixed(1)}, ${placeOf(b)}` : ''));
+    } else hideTip();
+  });
+  tl.addEventListener('pointerup', () => { down = false; });
+  tl.addEventListener('pointerleave', hideTip);
+  tl.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1, PageUp: 30, PageDown: -30 }[e.key];
+    if (e.key === 'Home' || e.key === 'End' || step) {
+      e.preventDefault(); setPlaying(false);
+      const day = e.key === 'Home' ? 0 : e.key === 'End' ? days : Math.max(0, Math.min(days, Math.floor(cursor / DAY_MIN) + step));
+      const t = day * DAY_MIN; if (t >= cursor) advanceTo(t); else { cursor = t; fullRedraw(); } updateUI();
+    }
+  });
+}
+
+// ---------- hover on the map ----------
+function nearest(mx, my) {
+  let best = -1, bs = 14;
+  const to = lastIndexBefore(cursor);
+  for (let i = 0; i <= to; i++) {
+    if (D.mag[i] < minMag) continue;
+    const dx = px[i] - mx, dy = py[i] - my, s = Math.sqrt(dx * dx + dy * dy) - rad[i] - D.mag[i] / 20;
+    if (s < bs) { bs = s; best = i; }
+  }
+  return best;
+}
+function quakeTip(i) {
+  const band = D.depth[i] < 70 ? 'shallow' : D.depth[i] < 300 ? 'intermediate' : 'deep';
+  return `<b>M${(D.mag[i] / 10).toFixed(1)}</b> · ${placeOf(i)}<br><span class="m">${d3.utcFormat('%b %-d, %Y · %H:%M UTC')(timeOf(i))}<br>${fmtInt(D.depth[i])} km deep (${band})</span>` +
+    (D.named[i] ? `<br><span class="m">Click for the USGS page</span>` : '');
+}
+$('stage').addEventListener('pointermove', (e) => {
+  if (!D) return; const r = cFx.getBoundingClientRect(), i = nearest(e.clientX - r.left, e.clientY - r.top);
+  $('stage').style.cursor = i >= 0 && D.named[i] ? 'pointer' : 'default';
+  if (i >= 0) showTip(e, quakeTip(i)); else hideTip();
+});
+$('stage').addEventListener('pointerleave', hideTip);
+$('stage').addEventListener('click', (e) => {
+  const r = cFx.getBoundingClientRect(), i = nearest(e.clientX - r.left, e.clientY - r.top);
+  if (i >= 0 && D.named[i]) window.open(`https://earthquake.usgs.gov/earthquakes/eventpage/${D.named[i][1]}`, '_blank', 'noopener');
+});
+function showTip(e, html) {
+  const t = $('tip'); t.innerHTML = html; t.style.opacity = 1;
+  const w = t.offsetWidth, h = t.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+function hideTip() { $('tip').style.opacity = 0; }
+
+// ---------- charts ----------
+function logBars(svgId, bins, { xLabel, fmtBin, colorOf, dimOf }) {
+  const svg = d3.select('#' + svgId); svg.selectAll('*').remove();
+  const w = 560, h = 260, m = { l: 46, r: 8, t: 10, b: 38 };
+  const x = d3.scaleBand().domain(bins.map((b) => b.key)).range([m.l, w - m.r]).paddingInner(0.12);
+  const top = d3.max(bins, (b) => b.n) || 1;
+  const y = d3.scaleLog().domain([0.8, Math.pow(10, Math.ceil(Math.log10(top)))]).range([h - m.b, m.t]);
+  const ticks = d3.range(0, Math.ceil(Math.log10(top)) + 1).map((p) => Math.pow(10, p));
+  svg.append('g').selectAll('line').data(ticks).join('line').attr('class', 'gridline')
+    .attr('x1', m.l).attr('x2', w - m.r).attr('y1', y).attr('y2', y);
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`)
+    .call(d3.axisLeft(y).tickValues(ticks).tickFormat(d3.format('~s')).tickSize(0).tickPadding(8)).call((g) => g.select('.domain').remove());
+  const every = Math.ceil(bins.length / 9);
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${h - m.b})`)
+    .call(d3.axisBottom(x).tickValues(bins.filter((_, i) => i % every === 0).map((b) => b.key)).tickFormat((k) => bins.find((b) => b.key === k).label).tickSize(0).tickPadding(8))
+    .call((g) => g.select('.domain').attr('stroke', 'var(--ink-3)'));
+  svg.append('text').attr('x', (m.l + w - m.r) / 2).attr('y', h - 4).attr('text-anchor', 'middle').attr('fill', 'var(--ink-2)').attr('font-size', 11).text(xLabel);
+  const g = svg.append('g');
+  for (const b of bins) {
+    if (!b.n) continue;
+    const X = x(b.key), Y = y(b.n), bw = x.bandwidth(), bh = y(0.8) - Y, r = Math.min(4, bw / 2);
+    g.append('path').attr('d', `M${X},${Y + bh}V${Y + r}Q${X},${Y} ${X + r},${Y}H${X + bw - r}Q${X + bw},${Y} ${X + bw},${Y + r}V${Y + bh}Z`)
+      .attr('fill', colorOf(b)).attr('opacity', dimOf(b) ? 0.25 : 1);
+    // hit target spans the whole column, not just the bar
+    g.append('rect').attr('x', X - 2).attr('y', m.t).attr('width', bw + 4).attr('height', h - m.b - m.t).attr('fill', 'transparent')
+      .on('pointermove', (e) => showTip(e, `<b>${fmtInt(b.n)} quakes</b><br><span class="m">${fmtBin(b)}</span>`)).on('pointerleave', hideTip);
+  }
+}
+function drawCharts() {
+  const gr = d3.range(25, 80, 5).map((k) => ({ key: k, label: (k / 10).toFixed(1), n: 0 }));
+  const dp = d3.range(0, 700, 25).map((k) => ({ key: k, label: String(k), n: 0 }));
+  for (let i = 0; i < N; i++) {
+    const gi = Math.min(gr.length - 1, Math.floor((D.mag[i] - 25) / 5)); if (gi >= 0) gr[gi].n++;
+    if (D.mag[i] >= minMag) dp[Math.min(dp.length - 1, Math.floor(D.depth[i] / 25))].n++;
+  }
+  logBars('gr', gr, { xLabel: 'Magnitude', fmtBin: (b) => `Magnitude ${(b.key / 10).toFixed(1)} to ${((b.key + 4) / 10).toFixed(1)}`,
+    colorOf: () => COL.bar, dimOf: (b) => b.key < minMag });
+  logBars('depth', dp, { xLabel: 'Depth (km)', fmtBin: (b) => `${b.key} to ${b.key + 25} km deep (magnitude ${minMag / 10}+)`,
+    colorOf: (b) => depthColor(b.key), dimOf: () => false });
+}
+function drawTop() {
+  const ol = $('top'); ol.innerHTML = '';
+  const idx = d3.range(N).sort((a, b) => D.mag[b] - D.mag[a] || D.t[a] - D.t[b]).slice(0, 10);
+  for (const i of idx) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.innerHTML = `<span class="mg" style="color:${depthColor(D.depth[i])}">M${(D.mag[i] / 10).toFixed(1)}</span><span class="pl"></span><span class="dt">${fmtShort(timeOf(i))} · ${fmtInt(D.depth[i])} km deep</span>`;
+    b.querySelector('.pl').textContent = placeOf(i);
+    b.addEventListener('click', () => {
+      setPlaying(false); const t = D.t[i]; if (t >= cursor) advanceTo(t); else { cursor = t; fullRedraw(); }
+      highlight = i; updateUI(); $('stage').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+    });
+    li.append(b); ol.append(li);
+  }
+}
+
+// ---------- controls ----------
+$('play').addEventListener('click', () => setPlaying(!playing));
+addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target === document.body && D) { e.preventDefault(); setPlaying(!playing); } });
+document.querySelectorAll('[data-mag]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-mag]').forEach((o) => o.setAttribute('aria-pressed', o === b));
+  minMag = +b.dataset.mag; pulses = []; labels = []; computeDaily(); fullRedraw(); drawCharts(); updateUI();
+}));
+document.querySelectorAll('[data-speed]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-speed]').forEach((o) => o.setAttribute('aria-pressed', o === b)); speed = +b.dataset.speed;
+}));
+$('csv').addEventListener('click', () => {
+  const rows = ['time_utc,latitude,longitude,depth_km,magnitude,place,usgs_id'];
+  const to = lastIndexBefore(cursor);
+  for (let i = 0; i <= to; i++) if (D.mag[i] >= minMag) {
+    const n = D.named[i];
+    rows.push([timeOf(i).toISOString(), D.lat[i] / 100, D.lon[i] / 100, D.depth[i], (D.mag[i] / 10).toFixed(1), n ? `"${n[0].replace(/"/g, '""')}"` : '', n ? n[1] : ''].join(','));
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+  a.download = `earthquakes-m${minMag / 10}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (D) { resize(); } }, 150); });
+
+load().then((d) => { setup(d); updateUI(); requestAnimationFrame(frame); })
+  .catch((e) => { $('loading').innerHTML = `<span class="err">Couldn't load the earthquake data (${e.message}). Try again in a minute.</span>`; });
+})();
+</script>
+</body>
+</html>

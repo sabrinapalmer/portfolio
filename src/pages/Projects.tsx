@@ -50,6 +50,16 @@ const projects: Project[] = [
     },
   },
   {
+    title: "A Year of Earthquakes",
+    description:
+      "Every magnitude 2.5+ earthquake on Earth from the last 365 days, replayed on a map so the edges of the " +
+      "tectonic plates draw themselves. Refreshed daily from the **USGS** catalog by a scheduled pipeline.",
+    tags: ["D3", "Canvas", "Data Pipeline", "GitHub Actions"],
+    type: "web",
+    date: "2026-12-12",
+    links: { demo: "/quakes" },
+  },
+  {
     title: "Music Analyst",
     description:
       "Load a Spotify data export and see your listening history, top artists and playlists outside the app. " +
