@@ -450,8 +450,9 @@ function drawFires() {
     x.globalAlpha = Math.min(0.75, 0.14 + 0.24 * Math.log10(1 + v));
     x.drawImage(sp, X - r, Y - r, r * 2, r * 2);
   }
-  x.fillStyle = C['ink-3']; x.globalAlpha = 0.7;
-  for (const [cell] of fireWin) if (persistent.has(cell)) { const [cx, cy, hs] = cellGeom(cell), s = Math.max(2.5, hs * zt.k * 0.7); x.fillRect(sx(cx) - s / 2, sy(cy) - s / 2, s, s); }
+  // steady heat: small faint squares at world scale, clearer once zoomed in
+  x.fillStyle = C['ink-3']; x.globalAlpha = zt.k < 2 ? 0.4 : 0.7;
+  for (const [cell] of fireWin) if (persistent.has(cell)) { const [cx, cy, hs] = cellGeom(cell), s = Math.max(1.8, hs * zt.k * (zt.k < 2 ? 0.45 : 0.7)); x.fillRect(sx(cx) - s / 2, sy(cy) - s / 2, s, s); }
   x.globalAlpha = 1;
 }
 function tri(x, X, Y, s) { x.beginPath(); x.moveTo(X, Y - s); x.lineTo(X + s * 0.92, Y + s * 0.6); x.lineTo(X - s * 0.92, Y + s * 0.6); x.closePath(); }

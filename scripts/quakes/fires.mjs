@@ -198,8 +198,13 @@ writeFileSync(cachePath, gzipSync(JSON.stringify(cache)));
 // ---------- output for the page ----------
 const weeks = Math.ceil(DAYS / 7);
 const wc = Array.from({ length: weeks }, () => new Map()), wv = Array.from({ length: weeks }, () => new Map());
-const staticCount = new Map();
-for (const e of Object.values(cache.days)) (e.si || []).forEach((cell, j) => staticCount.set(cell, (staticCount.get(cell) || 0) + e.sn[j]));
+// In archive (SP) days NASA labels static land sources; compare them with that cell's fire detections on the same days.
+const staticCount = new Map(), spFire = new Map();
+for (const e of Object.values(cache.days)) {
+  if (e.src !== 'SP') continue;
+  (e.si || []).forEach((cell, j) => staticCount.set(cell, (staticCount.get(cell) || 0) + e.sn[j]));
+  e.c.forEach((cell, j) => spFire.set(cell, (spFire.get(cell) || 0) + e.n[j]));
+}
 const daily = new Array(DAYS).fill(null), dailyVolc = new Array(DAYS).fill(null);
 const cellWeekCounts = new Map();
 allDays.forEach((d, k) => {
@@ -216,9 +221,10 @@ const enc = (m, min) => {
 const weekHasData = (w) => allDays.slice(w * 7, w * 7 + 7).some((d) => cache.days[d]);
 const coveredWeeks = wc.map((_, w) => weekHasData(w)), covered = coveredWeeks.filter(Boolean).length;
 wc.forEach((m, w) => { if (!coveredWeeks[w]) return; for (const [cell, n] of m) (cellWeekCounts.get(cell) || cellWeekCounts.set(cell, []).get(cell)).push(n); });
-// Steady heat (gas flares, industry) rather than fire seasons: cells NASA's archive labels as static land sources at
-// least 10 times, plus cells hot in 90% of weeks whose weekly counts barely vary (fires rise and fall with the seasons).
-const steady = new Set([...staticCount.entries()].filter((x) => x[1] >= 10).map((x) => x[0]));
+// Steady heat (gas flares, industry) rather than fire seasons: cells where NASA's archive labels most heat (30+
+// detections) as static land sources, plus cells hot in 90% of weeks whose weekly counts barely vary (fires rise and
+// fall with the seasons). Near-real-time data has no such label, so this carries the archive's judgment forward.
+const steady = new Set([...staticCount.entries()].filter(([cell, n]) => n >= 30 && n / (n + (spFire.get(cell) || 0)) >= 0.5).map((x) => x[0]));
 if (covered >= 26) for (const [cell, arr] of cellWeekCounts) {
   if (arr.length < covered * 0.9) continue;
   const all = arr.concat(Array(covered - arr.length).fill(0)), m = all.reduce((a, b) => a + b, 0) / covered;
