@@ -90,14 +90,19 @@ function nearVolcano(la, lo) {
 
 // ---------- cache ----------
 const cachePath = join(OUT, 'fires-cache.json.gz');
-let cache = { v: 1, days: {} };
+let cache = { v: 2, days: {} };
 if (existsSync(cachePath)) {
   try { cache = JSON.parse(gunzipSync(readFileSync(cachePath))); } catch (e) { console.log(`cache unreadable, starting over: ${e.message}`); }
+}
+if ((cache.v || 1) < 2) {   // v1 caches have no static-source counts: refetch their archive (SP) days
+  for (const [d, e] of Object.entries(cache.days)) if (e.src === 'SP') delete cache.days[d];
+  cache.v = 2;
 }
 for (const d of Object.keys(cache.days)) if (d < allDays[0]) delete cache.days[d];   // keep a rolling year
 console.log(`cache: ${Object.keys(cache.days).length} days`);
 
-// CSV text -> { 'YYYY-MM-DD': { cells: Map(cellIdx -> n), volc: Map(volcIdx -> n) } }
+// CSV text -> { 'YYYY-MM-DD': { cells, volc, stat } }: fire counts per 1° cell, volcanic heat per volcano, and detections
+// the archive labels as static land sources (gas flares, industry) per 1° cell
 function aggregate(csv) {
   const out = {};
   let i = csv.indexOf('\n');
@@ -112,16 +117,14 @@ function aggregate(csv) {
     const c = line.split(','); rows++;
     if (/^l/i.test(c[iC] || '')) continue;                       // low confidence
     const type = iT >= 0 ? c[iT] : '';
-    if (type === '2' || type === '3') continue;                  // FIRMS-flagged static land source / offshore
     const la = +c[iLat], lo = +c[iLon], day = c[iD];
     if (!isFinite(la) || !isFinite(lo) || !day) continue;
-    const o = out[day] || (out[day] = { cells: new Map(), volc: new Map() });
+    const o = out[day] || (out[day] = { cells: new Map(), volc: new Map(), stat: new Map() });
+    const cell = (Math.min(179, Math.floor(la + 90))) * 360 + Math.min(359, Math.floor(lo + 180));
+    if (type === '2' || type === '3') { o.stat.set(cell, (o.stat.get(cell) || 0) + 1); continue; }   // static land source / offshore
     const v = nearVolcano(la, lo);
     if (v >= 0) o.volc.set(v, (o.volc.get(v) || 0) + 1);
-    else if (type !== '1') {
-      const cell = (Math.min(179, Math.floor(la + 90))) * 360 + Math.min(359, Math.floor(lo + 180));
-      o.cells.set(cell, (o.cells.get(cell) || 0) + 1);
-    }
+    else if (type !== '1') o.cells.set(cell, (o.cells.get(cell) || 0) + 1);
     kept++;
   }
   console.log(`  parsed ${rows} rows, kept ${kept}, days ${Object.keys(out).sort().join(' ')}`);
@@ -130,7 +133,8 @@ function aggregate(csv) {
 function store(day, agg, src) {
   const c = [...agg.cells.entries()].sort((a, b) => a[0] - b[0]);
   const v = [...agg.volc.entries()].sort((a, b) => a[0] - b[0]);
-  cache.days[day] = { src, c: c.map((x) => x[0]), n: c.map((x) => x[1]), vi: v.map((x) => x[0]), vn: v.map((x) => x[1]) };
+  const st = [...(agg.stat || new Map()).entries()].sort((a, b) => a[0] - b[0]);
+  cache.days[day] = { src, c: c.map((x) => x[0]), n: c.map((x) => x[1]), vi: v.map((x) => x[0]), vn: v.map((x) => x[1]), si: st.map((x) => x[0]), sn: st.map((x) => x[1]) };
 }
 
 // ---------- last 7 days, no key needed ----------
@@ -159,21 +163,31 @@ if (KEY) {
     console.log(`availability: NOAA-20 SP to ${spMax}, NRT from ${nrtMin}`);
   } catch (e) { console.log(`availability check failed: ${hide(e.message)}`); }
 
+  let waits = 0; const MAX_WAITS = Number(process.env.FIRMS_MAX_WAITS || 2);
   const missing = allDays.filter((d) => !cache.days[d] || cache.days[d].src === '7d').reverse();   // newest first
   let budget = MAX_BACKFILL;
   while (missing.length && budget > 0) {
     // up to 5 consecutive missing days per request (the API's limit)
+    const srcOf = (d) => (spMax && d <= spMax ? 'VIIRS_NOAA20_SP' : 'VIIRS_NOAA20_NRT');
     const last = missing.shift(); const win = [last];
-    while (win.length < 5 && missing.length && +new Date(missing[0]) === +new Date(win[win.length - 1]) - DAY) win.push(missing.shift());
+    while (win.length < 5 && missing.length && +new Date(missing[0]) === +new Date(win[win.length - 1]) - DAY && srcOf(missing[0]) === srcOf(last)) win.push(missing.shift());
     const first = win[win.length - 1];
-    const src = spMax && last <= spMax ? 'VIIRS_NOAA20_SP' : 'VIIRS_NOAA20_NRT';
+    const src = srcOf(last);
     if (src.endsWith('NRT') && first < nrtMin) { console.log(`  no data source covers ${first}..${last}`); budget -= win.length; continue; }
     try {
       console.log(`${src} ${first}..${last}`);
-      const agg = aggregate(await getText(`${FIRMS}/api/area/csv/${KEY}/${src}/world/${win.length}/${first}`));
-      for (const d of win) store(d, agg[d] || { cells: new Map(), volc: new Map() }, src.endsWith('SP') ? 'SP' : 'NRT');
-    } catch (e) { console.log(`  failed: ${hide(e.message)}`); }
-    budget -= win.length;
+      const agg = aggregate(await getText(`${FIRMS}/api/area/csv/${KEY}/${src}/world/${win.length}/${first}`, 1));
+      for (const d of win) store(d, agg[d] || { cells: new Map(), volc: new Map(), stat: new Map() }, src.endsWith('SP') ? 'SP' : 'NRT');
+      budget -= win.length;
+    } catch (e) {
+      console.log(`  failed: ${hide(e.message)}`);
+      if (/transaction limit/i.test(e.message)) {
+        // FIRMS counts requests per key over 10 minutes. Wait it out a few times, then leave the rest for tomorrow.
+        if (++waits > MAX_WAITS) { console.log('  transaction limit again: stopping; the next run continues'); break; }
+        missing.unshift(...win.reverse());
+        console.log('  waiting 10 minutes for the FIRMS transaction limit to reset'); await new Promise((r) => setTimeout(r, 605000));
+      } else budget -= win.length;
+    }
   }
 } else {
   console.log('No FIRMS_KEY: only the last 7 days are fetched. Add the secret to backfill the year.');
@@ -184,8 +198,10 @@ writeFileSync(cachePath, gzipSync(JSON.stringify(cache)));
 // ---------- output for the page ----------
 const weeks = Math.ceil(DAYS / 7);
 const wc = Array.from({ length: weeks }, () => new Map()), wv = Array.from({ length: weeks }, () => new Map());
+const staticCount = new Map();
+for (const e of Object.values(cache.days)) (e.si || []).forEach((cell, j) => staticCount.set(cell, (staticCount.get(cell) || 0) + e.sn[j]));
 const daily = new Array(DAYS).fill(null), dailyVolc = new Array(DAYS).fill(null);
-const cellWeeks = new Map();
+const cellWeekCounts = new Map();
 allDays.forEach((d, k) => {
   const e = cache.days[d]; if (!e) return;
   const w = Math.floor(k / 7);
@@ -198,10 +214,18 @@ const enc = (m, min) => {
   let p = 0; return [e.map((x) => { const d = x[0] - p; p = x[0]; return d; }), e.map((x) => x[1])];
 };
 const weekHasData = (w) => allDays.slice(w * 7, w * 7 + 7).some((d) => cache.days[d]);
-wc.forEach((m, w) => { for (const [cell, n] of m) if (n >= 2) cellWeeks.set(cell, (cellWeeks.get(cell) || 0) + 1); });
-const covered = wc.map((_, w) => weekHasData(w)).filter(Boolean).length;
-// Heat in the same cell almost every week is a steady source (gas flares, industry), not a fire season.
-const persistent = covered >= 12 ? [...cellWeeks.entries()].filter((x) => x[1] >= covered * 0.8).map((x) => x[0]).sort((a, b) => a - b) : [];
+const coveredWeeks = wc.map((_, w) => weekHasData(w)), covered = coveredWeeks.filter(Boolean).length;
+wc.forEach((m, w) => { if (!coveredWeeks[w]) return; for (const [cell, n] of m) (cellWeekCounts.get(cell) || cellWeekCounts.set(cell, []).get(cell)).push(n); });
+// Steady heat (gas flares, industry) rather than fire seasons: cells NASA's archive labels as static land sources at
+// least 10 times, plus cells hot in 90% of weeks whose weekly counts barely vary (fires rise and fall with the seasons).
+const steady = new Set([...staticCount.entries()].filter((x) => x[1] >= 10).map((x) => x[0]));
+if (covered >= 26) for (const [cell, arr] of cellWeekCounts) {
+  if (arr.length < covered * 0.9) continue;
+  const all = arr.concat(Array(covered - arr.length).fill(0)), m = all.reduce((a, b) => a + b, 0) / covered;
+  const sd = Math.sqrt(all.reduce((a, b) => a + (b - m) ** 2, 0) / covered);
+  if (sd / m < 0.5) steady.add(cell);
+}
+const persistent = [...steady].sort((a, b) => a - b);
 const fires = {
   source: 'NASA FIRMS, VIIRS (NOAA-20) active fire detections, nominal and high confidence',
   generated: new Date().toISOString(), start: start.toISOString(), days: DAYS, weeks,
