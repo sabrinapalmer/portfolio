@@ -120,6 +120,42 @@ h2{font-size:18px;margin:0 0 2px;letter-spacing:-.01em}
 .foot{margin-top:28px;color:var(--ink-3);font-size:13px;display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:center}
 .err{color:#ffb4a8}
 
+/* tabs, toolbar, dropdowns, compact stats */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--grid);margin:0 0 14px;overflow-x:auto}
+.tabs button{all:unset;cursor:pointer;padding:10px 14px;font-size:15px;color:var(--ink-2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);font-weight:650}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 10px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface-2);border:1px solid var(--grid);border-radius:10px;padding:7px 30px 7px 11px;appearance:none;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239aa3c0' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
+select:hover{border-color:var(--ink-3)}
+.dd{position:relative}
+.dd summary{list-style:none;cursor:pointer;font-size:14px;background:var(--surface-2);border:1px solid var(--grid);border-radius:10px;padding:7px 30px 7px 11px;position:relative;user-select:none;display:flex;align-items:center;gap:6px}
+.dd summary::-webkit-details-marker{display:none}
+.dd summary::after{content:"";position:absolute;right:11px;top:50%;width:10px;height:6px;margin-top:-3px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239aa3c0' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") no-repeat}
+.dd summary:hover{border-color:var(--ink-3)}
+.dd[open] summary{border-color:var(--ink-2)}
+.badge{background:var(--accent);color:var(--surface);border-radius:999px;font-size:11px;font-weight:700;padding:0 6px;line-height:17px}
+.menu{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:300px;background:var(--surface-2);border:1px solid var(--grid);border-radius:12px;padding:8px;box-shadow:0 12px 32px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px}
+.menu > label{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:14px}
+.menu > label:hover{background:rgba(255,255,255,.05)}
+.menu input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.menu small{display:block;color:var(--ink-2);font-size:12px}
+.menu label.row{justify-content:space-between;cursor:default}
+.menu label.row:hover{background:none}
+.menu label.row select{min-width:170px}
+.btn.small{align-self:flex-start;margin:4px 8px 4px;padding:4px 10px;font-size:12px}
+.stats{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 22px;margin:2px 0 12px;font-size:14px;color:var(--ink-2)}
+.stats .v{color:var(--ink);font-weight:750;font-size:18px;font-variant-numeric:tabular-nums}
+.stats .d{margin-left:6px}
+.stats .scope{flex-basis:100%;font-size:12px;color:var(--ink-3)}
+.stats .scope b{color:var(--ink-2);font-weight:600}
+.pane[hidden]{display:none}
+@media (max-width:640px){.toolbar{position:relative}.dd{position:static}.menu{left:0;right:0;min-width:0}.menu label.row select{min-width:0;max-width:60%}.stats{gap:2px 16px}}
+.legend span[hidden]{display:none}
+
 @media (max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}
   .panel{position:relative;right:auto;top:auto;width:auto;max-height:none;margin-top:10px;box-shadow:none}
   .hint{display:none}}
@@ -131,115 +167,115 @@ h2{font-size:18px;margin:0 0 2px;letter-spacing:-.01em}
   <a class="home" href="/">← sabrinapalmer.com</a>
   <header>
     <h1>A year of <span class="w-q">earthquakes</span>, <span class="w-v">volcanoes</span> and <span class="w-f">fire</span></h1>
-    <p class="lede" id="lede">Earthquakes and glowing volcanoes trace the edges of the tectonic plates. Fires follow the seasons instead, sweeping north and south of the equator as the year turns. Press play, zoom in anywhere, and click anything on the map.</p>
+    <p class="lede" id="lede">Quakes and glowing volcanoes trace the edges of the tectonic plates. Fires follow the seasons. Press play, zoom in, and click anything.</p>
   </header>
 
-  <section class="tiles" aria-label="Summary">
-    <div class="tile"><div class="k"><i style="background:var(--mid)"></i>Earthquakes</div><div class="v" id="s-q">–</div><div class="d" id="s-q-d">&nbsp;</div></div>
-    <div class="tile"><div class="k"><i style="background:var(--shallow)"></i>Largest quake</div><div class="v" id="s-big">–</div><div class="d" id="s-big-d">&nbsp;</div></div>
-    <div class="tile"><div class="k"><i style="background:var(--fire)"></i>Fire detections</div><div class="v" id="s-f">–</div><div class="d" id="s-f-d">&nbsp;</div></div>
-    <div class="tile"><div class="k"><i style="background:var(--volc);border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)"></i>Volcanoes glowing</div><div class="v" id="s-v">–</div><div class="d" id="s-v-d">&nbsp;</div></div>
-  </section>
-  <div class="scope" id="scope">&nbsp;</div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" id="tab-map" aria-controls="pane-map" aria-selected="true" data-tab="map">Map</button>
+    <button role="tab" id="tab-seasons" aria-controls="pane-seasons" aria-selected="false" data-tab="seasons" tabindex="-1">Seasons</button>
+    <button role="tab" id="tab-quakes" aria-controls="pane-quakes" aria-selected="false" data-tab="quakes" tabindex="-1">Charts</button>
+    <button role="tab" id="tab-top" aria-controls="pane-top" aria-selected="false" data-tab="top" tabindex="-1">Rankings</button>
+  </nav>
 
-  <div class="bar">
+  <div class="toolbar">
     <button class="play" id="play" aria-label="Play"><svg viewBox="0 0 20 20" id="play-icon"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg></button>
     <div class="clock" id="clock">–</div>
-    <div class="group" role="group" aria-label="Layers">
-      <button class="chip layer" data-layer="quakes" aria-pressed="true"><span class="sw q"></span>Earthquakes</button>
-      <button class="chip layer" data-layer="volc" aria-pressed="true"><span class="sw v"></span>Volcanic heat</button>
-      <button class="chip layer" data-layer="fires" aria-pressed="true"><span class="sw f"></span>Fires</button>
-    </div>
-    <div class="group" role="group" aria-label="Time window">Show
-      <button class="chip" data-win="7" aria-pressed="false">Past week</button>
-      <button class="chip" data-win="30" aria-pressed="true">Past 30 days</button>
-      <button class="chip" data-win="0" aria-pressed="false">Whole year so far</button>
-    </div>
-  </div>
-  <div class="bar" id="filters">
-    <div class="group" role="group" aria-label="Minimum magnitude">Magnitude
-      <button class="chip" data-mag="25" aria-pressed="true">2.5+</button>
-      <button class="chip" data-mag="40" aria-pressed="false">4+</button>
-      <button class="chip" data-mag="50" aria-pressed="false">5+</button>
-      <button class="chip" data-mag="60" aria-pressed="false">6+</button>
-    </div>
-    <div class="group" role="group" aria-label="Depth">Depth
-      <button class="chip" data-depth="-1" aria-pressed="true">All</button>
-      <button class="chip" data-depth="0" aria-pressed="false">Shallow</button>
-      <button class="chip" data-depth="1" aria-pressed="false">Intermediate</button>
-      <button class="chip" data-depth="2" aria-pressed="false">Deep</button>
-    </div>
-    <div class="group" role="group" aria-label="Playback speed">Speed
-      <button class="chip" data-speed="3" aria-pressed="false">Slow</button>
-      <button class="chip" data-speed="9" aria-pressed="true">Normal</button>
-      <button class="chip" data-speed="30" aria-pressed="false">Fast</button>
-    </div>
+    <label class="sel"><span class="vh">Time shown</span>
+      <select id="win"><option value="7">Past week</option><option value="30" selected>Past 30 days</option><option value="0">Whole year so far</option></select>
+    </label>
+    <details class="dd" id="dd-layers">
+      <summary>Layers <span class="badge" id="layers-badge" hidden></span></summary>
+      <div class="menu" role="group" aria-label="Layers">
+        <label><input type="checkbox" data-layer="quakes" checked><span class="sw q"></span><span><b>Earthquakes</b><small>Magnitude 2.5+, colored by depth</small></span></label>
+        <label><input type="checkbox" data-layer="volc" checked><span class="sw v"></span><span><b>Volcanic heat</b><small>Satellite heat at a volcano's summit</small></span></label>
+        <label><input type="checkbox" data-layer="fires" checked><span class="sw f"></span><span><b>Fires</b><small>Satellite fire detections, weekly</small></span></label>
+      </div>
+    </details>
+    <details class="dd" id="dd-filters">
+      <summary>Filters <span class="badge" id="filters-badge" hidden></span></summary>
+      <div class="menu">
+        <label class="row">Magnitude<select id="mag"><option value="25">2.5 and up</option><option value="40">4 and up</option><option value="50">5 and up</option><option value="60">6 and up</option></select></label>
+        <label class="row">Depth<select id="depthSel"><option value="-1">All depths</option><option value="0">Shallow (0–70 km)</option><option value="1">Intermediate (70–300 km)</option><option value="2">Deep (300+ km)</option></select></label>
+        <label class="row">Replay speed<select id="speed"><option value="3">Slow</option><option value="9" selected>Normal</option><option value="30">Fast</option></select></label>
+        <button class="btn small" id="reset-filters">Reset filters</button>
+      </div>
+    </details>
+    <label class="sel"><span class="vh">Region</span><select id="region"></select></label>
   </div>
 
-  <div class="stage-wrap">
-    <div class="stage" id="stage">
-      <canvas id="c-base"></canvas><canvas id="c-fires"></canvas><canvas id="c-ghost"></canvas><canvas id="c-volc"></canvas><canvas id="c-quakes"></canvas><canvas id="c-fx" tabindex="0" aria-label="Map. Drag to pan, scroll or pinch to zoom, plus and minus keys zoom, arrow keys pan. Click a quake, volcano or fire for details."></canvas>
-      <div class="loading" id="loading">Loading a year of the planet…</div>
-      <div class="zoomctl">
-        <button id="zin" aria-label="Zoom in">+</button>
-        <button id="zout" aria-label="Zoom out">−</button>
-        <button id="zreset" aria-label="Show the whole world" style="font-size:15px">⟲</button>
-      </div>
-      <div class="hint" id="hint">Scroll or pinch to zoom · drag to pan · click anything</div>
-      <div class="legend" id="legend">
-        <span><i style="background:var(--shallow)"></i>Shallow quake</span>
-        <span><i style="background:var(--mid)"></i>Intermediate</span>
-        <span><i style="background:var(--deep)"></i>Deep, 300+ km</span>
-        <span><i class="gh"></i>Earlier quake</span>
-        <span><i class="tri"></i>Volcanic heat</span>
-        <span><i class="glow"></i>Fire</span>
-        <span><i class="sq"></i>Steady heat (flares, industry)</span>
-        <span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--plate)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Plate edge</span>
-      </div>
-    </div>
-    <aside class="panel" id="panel" aria-live="polite"></aside>
+  <div class="stats" aria-label="Summary">
+    <div><span class="v" id="s-q">–</span> <span class="k">quakes</span><span class="d" id="s-q-d" hidden></span></div>
+    <div><span class="k">largest</span> <span class="v" id="s-big">–</span><span class="d" id="s-big-d"></span></div>
+    <div class="f"><span class="v" id="s-f">–</span> <span class="k">fire detections</span><span class="d" id="s-f-d" hidden></span></div>
+    <div class="f"><span class="v" id="s-v">–</span> <span class="k">volcanoes glowing</span><span class="d" id="s-v-d" hidden></span></div>
+    <div class="scope" id="scope"></div>
   </div>
-  <div id="legend-slot"></div>
-  <div class="group regions" role="group" aria-label="Jump to a region" id="regions">Go to</div>
-  <div class="timeline" id="timeline" tabindex="0" role="slider" aria-label="Date" aria-valuemin="0" aria-valuemax="365" aria-valuenow="0"><canvas id="c-time"></canvas></div>
-  <div class="note" id="fire-note"></div>
-  <div id="filters-slot" style="margin-top:12px"></div>
 
-  <section class="card" style="margin-top:20px">
-    <h2>Fire season follows the sun</h2>
-    <p class="sub" id="season-sub">Fire detections each week, by latitude band. Click a week to jump there.</p>
-    <svg id="season" viewBox="0 0 1240 330" role="img" aria-label="Fire detections by week and latitude"></svg>
+  <section class="pane" id="pane-map" role="tabpanel" aria-labelledby="tab-map">
+    <div class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="c-base"></canvas><canvas id="c-fires"></canvas><canvas id="c-ghost"></canvas><canvas id="c-volc"></canvas><canvas id="c-quakes"></canvas><canvas id="c-fx" tabindex="0" aria-label="Map. Drag to pan, scroll or pinch to zoom, plus and minus keys zoom, arrow keys pan. Click a quake, volcano or fire for details."></canvas>
+        <div class="loading" id="loading">Loading a year of the planet…</div>
+        <div class="zoomctl">
+          <button id="zin" aria-label="Zoom in">+</button>
+          <button id="zout" aria-label="Zoom out">−</button>
+          <button id="zreset" aria-label="Show the whole world" style="font-size:15px">⟲</button>
+        </div>
+        <div class="hint" id="hint">Scroll or pinch to zoom · click anything</div>
+        <div class="legend" id="legend">
+          <span data-l="quakes"><i style="background:var(--shallow)"></i><i style="background:var(--mid);margin-left:-3px"></i><i style="background:var(--deep);margin-left:-3px"></i>Quakes, shallow → deep</span>
+          <span data-l="volc"><i class="tri"></i>Volcanic heat</span>
+          <span data-l="fires"><i class="glow"></i>Fire</span>
+        </div>
+      </div>
+      <aside class="panel" id="panel" aria-live="polite"></aside>
+    </div>
+    <div id="legend-slot"></div>
+    <div class="timeline" id="timeline" tabindex="0" role="slider" aria-label="Date" aria-valuemin="0" aria-valuemax="365" aria-valuenow="0"><canvas id="c-time"></canvas></div>
+    <div class="note" id="fire-note"></div>
   </section>
 
-  <div class="grid2">
-    <section class="card">
-      <h2>Ten times rarer, every step up</h2>
-      <p class="sub">Quakes per half-magnitude, log scale. From magnitude 4.5 up, each whole step is about 10× less common. Smaller quakes are only caught where seismometers are dense, so the low end is undercounted. Click a bar to filter.</p>
-      <svg id="gr" viewBox="0 0 560 260" role="img" aria-label="Earthquake counts by magnitude"></svg>
-    </section>
-    <section class="card">
-      <h2>How deep they start</h2>
-      <p class="sub">Quakes per 25 km of depth, log scale. Deep quakes happen only where one plate dives under another. Click a bar to filter by depth band.</p>
-      <svg id="depth" viewBox="0 0 560 260" role="img" aria-label="Earthquake counts by depth"></svg>
-    </section>
-  </div>
+  <section class="pane" id="pane-seasons" role="tabpanel" aria-labelledby="tab-seasons" hidden>
+    <div class="card">
+      <h2>Fire season follows the sun</h2>
+      <p class="sub" id="season-sub">Fire detections each week by latitude band. Click a week to jump there.</p>
+      <svg id="season" viewBox="0 0 1240 330" role="img" aria-label="Fire detections by week and latitude"></svg>
+    </div>
+  </section>
 
-  <div class="grid2">
-    <section class="card">
-      <h2>Biggest quakes</h2>
-      <p class="sub">In view and in the time shown. Hover to find one on the map, click for its story.</p>
-      <ol class="top" id="top"></ol>
-    </section>
-    <section class="card">
-      <h2>Hottest volcanoes</h2>
-      <p class="sub">Most satellite heat detections within 9 km of the summit, in view and in the time shown.</p>
-      <ol class="top" id="topv"></ol>
-    </section>
-  </div>
+  <section class="pane" id="pane-quakes" role="tabpanel" aria-labelledby="tab-quakes" hidden>
+    <div class="grid2">
+      <div class="card">
+        <h2>Ten times rarer, every step up</h2>
+        <p class="sub">Quakes per half-magnitude, log scale. Above 4.5, each whole step is about 10× rarer. Small quakes are undercounted outside dense seismometer networks. Click a bar to filter.</p>
+        <svg id="gr" viewBox="0 0 560 260" role="img" aria-label="Earthquake counts by magnitude"></svg>
+      </div>
+      <div class="card">
+        <h2>How deep they start</h2>
+        <p class="sub">Quakes per 25 km of depth, log scale. Deep quakes happen only where one plate dives under another. Click a bar to filter.</p>
+        <svg id="depth" viewBox="0 0 560 260" role="img" aria-label="Earthquake counts by depth"></svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" id="pane-top" role="tabpanel" aria-labelledby="tab-top" hidden>
+    <div class="grid2">
+      <div class="card">
+        <h2>Biggest quakes</h2>
+        <p class="sub">In view and in the time shown. Click one to see it on the map.</p>
+        <ol class="top" id="top"></ol>
+      </div>
+      <div class="card">
+        <h2>Hottest volcanoes</h2>
+        <p class="sub">Most satellite heat detections at the summit, in view and in the time shown.</p>
+        <ol class="top" id="topv"></ol>
+      </div>
+    </div>
+  </section>
 
   <div class="foot">
-    <span id="credit">Earthquakes: U.S. Geological Survey. Fires and volcanic heat: NASA FIRMS (VIIRS, NOAA-20). Volcanoes: Smithsonian Global Volcanism Program. Plate edges: Bird (2003). Updated daily.</span>
-    <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="share">Copy link to this view</button><button class="btn" id="csv">Download quakes in view (CSV)</button></span>
+    <span id="credit">Earthquakes: U.S. Geological Survey. Fires and volcanic heat: NASA FIRMS. Volcanoes: Smithsonian Global Volcanism Program. Plate edges: Bird (2003).</span>
+    <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="share">Copy link to this view</button><button class="btn" id="csv">Download quakes (CSV)</button></span>
   </div>
 </div>
 <div class="tip" id="tip" role="status"></div>
@@ -306,13 +342,13 @@ function setup([q, f, v, l, p]) {
   if (!V) layers.volc = false;
   document.querySelectorAll('[data-layer]').forEach((b) => {
     if ((b.dataset.layer === 'fires' && !F) || (b.dataset.layer === 'volc' && !V)) b.disabled = true;
-    b.setAttribute('aria-pressed', layers[b.dataset.layer]);
   });
   $('timeline').setAttribute('aria-valuemax', days);
-  $('lede').textContent = `Earthquakes and glowing volcanoes trace the edges of the tectonic plates. Fires follow the seasons instead, sweeping north and south of the equator as the year turns. ${fmtDate(new Date(start0))} to ${fmtDate(new Date(Date.parse(Q.end) - 1))}. Press play, zoom in anywhere, and click anything on the map.`;
+  $('lede').textContent = `Quakes and glowing volcanoes trace the edges of the tectonic plates. Fires follow the seasons. ${fmtDate(new Date(start0))} to ${fmtDate(new Date(Date.parse(Q.end) - 1))}. Press play, zoom in, and click anything.`;
   $('credit').textContent = `Earthquakes: U.S. Geological Survey. Fires and volcanic heat: NASA FIRMS (VIIRS, NOAA-20). Volcanoes: Smithsonian Global Volcanism Program. Plate edges: Bird (2003). Updated ${fmtDate(new Date(Q.generated))}.`;
   $('loading').remove();
-  buildRegions(); readHash(); computeDaily(); resize();
+  buildRegions(); readHash(); syncControls(); computeDaily(); resize();   // the map tab is laid out first so the map has a size
+  showTab(pendingTab || 'map', false);
   if (!hashHadTime) { if (reduceMotion) cursor = endT(); else { cursor = 0; setPlaying(true); } }
   refresh();
 }
@@ -343,8 +379,6 @@ function resize() {
   zt = d3.zoomIdentity; d3.select(canv.fx).call(zoom.transform, zt);
   if (pendingView) { applyView(pendingView); pendingView = null; }
   const narrow = W < 640, lg = $('legend'); (narrow ? $('legend-slot') : $('stage')).append(lg);
-  // on phones the filters move under the map so the map is near the top
-  const fl = $('filters'); if (narrow) $('filters-slot').append(fl); else $('stage').closest('.stage-wrap').before(fl);
   resizeTimeline(); refresh();
 }
 function cellGeom(cell) {
@@ -450,16 +484,15 @@ function drawFires() {
     x.globalAlpha = Math.min(0.75, 0.14 + 0.24 * Math.log10(1 + v));
     x.drawImage(sp, X - r, Y - r, r * 2, r * 2);
   }
-  // steady heat: small faint squares at world scale, clearer once zoomed in
-  x.fillStyle = C['ink-3']; x.globalAlpha = zt.k < 2 ? 0.4 : 0.7;
-  for (const [cell] of fireWin) if (persistent.has(cell)) { const [cx, cy, hs] = cellGeom(cell), s = Math.max(1.8, hs * zt.k * (zt.k < 2 ? 0.45 : 0.7)); x.fillRect(sx(cx) - s / 2, sy(cy) - s / 2, s, s); }
+  // steady heat sources (flares, industry) are left off the map and out of the fire counts
+  x.globalAlpha = 1;
   x.globalAlpha = 1;
 }
 function tri(x, X, Y, s) { x.beginPath(); x.moveTo(X, Y - s); x.lineTo(X + s * 0.92, Y + s * 0.6); x.lineTo(X - s * 0.92, Y + s * 0.6); x.closePath(); }
 function drawVolc() {
   const x = prep('volc');
   if (!V || !layers.volc) return;
-  const z = Math.min(1.4, Math.sqrt(zt.k));
+  const z = Math.min(1.4, Math.sqrt(zt.k)) * Math.max(0.6, Math.min(1, W / 1200));
   x.strokeStyle = C.volc; x.lineWidth = 1; x.globalAlpha = 0.3;
   for (let i = 0; i < vbx.length; i++) {
     if (volcWin.has(i)) continue;
@@ -536,7 +569,7 @@ function frame(ts) {
   drawFx(ts);
   if (playing || dirty.stats) {
     if (dirty.stats || ts - statsAt > 120) { updateStats(); statsAt = ts; dirty.stats = false; }
-    if (dirty.charts || ts - chartsAt > 700) { drawCharts(); drawTop(); maybeSeason(); chartsAt = ts; dirty.charts = false; }
+    if (dirty.charts || ts - chartsAt > 700) { drawActiveTab(); chartsAt = ts; dirty.charts = false; }
     drawTimeline();
   }
   requestAnimationFrame(frame);
@@ -575,7 +608,7 @@ function updateStats() {
   $('s-q').textContent = fmtInt(n);
   $('s-q-d').textContent = win ? `in the past ${win === 7 ? 'week' : win + ' days'}` : 'this year so far';
   $('s-big').textContent = big < 0 ? '–' : 'M' + (Q.mag[big] / 10).toFixed(1);
-  $('s-big-d').textContent = big < 0 ? 'none here' : placeOf(big) + ' · ' + fmtShort(timeOf(big));
+  $('s-big-d').textContent = big < 0 ? '' : shortPlace(placeOf(big)) + ', ' + fmtShort(timeOf(big));
   if (F) {
     let fn = 0, top = -1, topN = 0;
     for (const [cell, c] of fireWin) { if (persistent.has(cell)) continue; if (z) { const g = cellGeom(cell); if (!inViewXY(g[0], g[1])) continue; } fn += c; if (c > topN) { topN = c; top = cell; } }
@@ -659,7 +692,7 @@ function drawTimeline() {
 function setupZoom() {
   zoom = d3.zoom().scaleExtent([1, 40]).clickDistance(5)
     .on('start', (e) => { if (e.sourceEvent && e.sourceEvent.type !== 'wheel') canv.fx.classList.add('grabbing'); hideTip(); })
-    .on('zoom', (e) => { zt = e.transform; Object.assign(dirty, { base: true, fires: true, ghost: true, ghostFull: true, volc: true, quakes: true, quakesFull: true }); if (e.sourceEvent) $('hint').style.opacity = 0; })
+    .on('zoom', (e) => { zt = e.transform; if (e.sourceEvent) $('region').value = zt.k > 1.05 ? 'custom' : '0'; Object.assign(dirty, { base: true, fires: true, ghost: true, ghostFull: true, volc: true, quakes: true, quakesFull: true }); if (e.sourceEvent) $('hint').style.opacity = 0; })
     .on('end', () => { canv.fx.classList.remove('grabbing'); dirty.stats = dirty.charts = true; writeHash(); });
   const sel = d3.select(canv.fx).call(zoom).on('dblclick.zoom', null);
   sel.on('dblclick', (e) => { const [mx, my] = d3.pointer(e); sel.transition().duration(reduceMotion ? 0 : 350).call(zoom.scaleBy, e.shiftKey ? 0.5 : 2, [mx, my]); });
@@ -693,9 +726,12 @@ const REGIONS = [
   ['African fire belt', [-18, -25, 45, 16]], ['Amazon', [-76, -20, -42, 4]], ['Australia', [112, -44, 155, -10]], ['Siberia', [90, 48, 140, 66]],
 ];
 function buildRegions() {
-  for (const [name, bb] of REGIONS) {
-    const b = document.createElement('button'); b.className = 'chip'; b.textContent = name; b.onclick = () => flyTo(bb); $('regions').append(b);
-  }
+  const sel = $('region');
+  sel.append(new Option('Custom view', 'custom'));
+  sel.options[0].hidden = true;
+  REGIONS.forEach(([name], i) => sel.append(new Option(i ? name : 'Whole world', String(i))));
+  sel.value = '0';
+  sel.onchange = () => { if (sel.value !== 'custom') { showTab('map'); flyTo(REGIONS[+sel.value][1]); } };
 }
 
 // ---------------- what's under the pointer ----------------
@@ -723,7 +759,7 @@ function cellAt(mx, my) {
   if (!F || !layers.fires) return -1;
   const ll = proj.invert([(mx - zt.x) / zt.k, (my - zt.y) / zt.k]); if (!ll || !isFinite(ll[0])) return -1;
   const cell = Math.floor(ll[1] + 90) * 360 + Math.floor((ll[0] + 540) % 360);
-  return fireWin.has(cell) ? cell : -1;
+  return fireWin.has(cell) && !persistent.has(cell) ? cell : -1;
 }
 function pick(mx, my) {
   const q = quakeAt(mx, my); if (q >= 0) return { kind: 'q', i: q };
@@ -809,7 +845,7 @@ function openPanel(p) {
     html += `<div class="kind"><i style="width:12px;height:12px;border-radius:50%;background:radial-gradient(circle,var(--fire) 30%,transparent 72%)"></i>${st ? 'Steady heat source' : 'Fires'}</div>
       <h3>Near ${latlon(la, lo)}</h3>
       <p class="facts">A 1° square, about ${fmtInt(Math.round(111 * 111 * Math.cos(la * Math.PI / 180)))} km². <b>${fmtInt(tot)}</b> satellite fire detections in the data so far${tot ? `, peaking the week of <b>${fmtShort(dayDate(peak * 7))}</b>` : ''}.</p>
-      ${st ? '<p class="facts">Hot almost every week, so this is most likely gas flaring or industry rather than wildfire. It’s drawn as a gray square.</p>' : ''}
+      ${st ? '<p class="facts">Hot almost every week, so this is most likely gas flaring or industry rather than wildfire.</p>' : ''}
       ${spark(weekly, C.fire, 'Fire detections each week: this spot’s fire season', 'detections')}
       <div class="acts"><button class="btn primary" data-act="zoom">Zoom to it</button>${tot ? '<button class="btn" data-act="peak">Jump to its peak week</button>' : ''}</div>`;
     after = () => {
@@ -877,13 +913,13 @@ function drawTop() {
   if (!idx.length) ol.innerHTML = '<li class="empty">No quakes match here. Zoom out, show more time, or lower the magnitude.</li>';
   for (const i of idx.slice(0, 8)) ol.append(topRow(`<span class="mg" style="color:${depthColor(Q.depth[i])}">M${(Q.mag[i] / 10).toFixed(1)}</span>`, placeOf(i),
     `${fmtShort(timeOf(i))} · ${fmtInt(Q.depth[i])} km`, selection && selection.kind === 'q' && selection.i === i,
-    () => { setPlaying(false); openPanel({ kind: 'q', i }); }, () => { hoverHi = i; }, () => { hoverHi = -1; }));
+    () => { setPlaying(false); showTab('map'); openPanel({ kind: 'q', i }); }, () => { hoverHi = i; }, () => { hoverHi = -1; }));
   const ov = $('topv'); ov.innerHTML = '';
   if (!V || !F) { ov.innerHTML = '<li class="empty">Volcano data unavailable right now.</li>'; return; }
   const vs = [...volcWin.entries()].filter(([i]) => !z || inViewXY(vbx[i], vby[i])).sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (!vs.length) ov.innerHTML = `<li class="empty">${weekHasData(cursorWeek()) ? 'No volcanic heat here in the time shown.' : 'No satellite data for these dates yet.'}</li>`;
   for (const [i, n] of vs) ov.append(topRow('<span class="mg" style="color:var(--volc)">▲</span>', `${V.name[i]}, ${V.country[i]}`, `${fmtInt(n)} detections`,
-    selection && selection.kind === 'v' && selection.i === i, () => { openPanel({ kind: 'v', i }); flyToPoint(V.lon[i], V.lat[i], 300); }));
+    selection && selection.kind === 'v' && selection.i === i, () => { showTab('map'); openPanel({ kind: 'v', i }); flyToPoint(V.lon[i], V.lat[i], 300); }));
 }
 
 // Weeks × 10° latitude bands of fire detections (in view), with a quakes-per-week row underneath for contrast.
@@ -933,18 +969,58 @@ function maybeSeason() {
 }
 
 // ---------------- controls ----------------
-function press(attr, v) { document.querySelectorAll(`[${attr}]`).forEach((o) => o.setAttribute('aria-pressed', String(o.getAttribute(attr) === String(v)))); }
-function setMag(m) { minMag = m; press('data-mag', m); computeDaily(); refresh(); }
-function setDepth(d) { depthSel = d; press('data-depth', d); computeDaily(); refresh(); }
-function setWin(wn) { win = wn; press('data-win', wn); refresh(); }
-function setSpeed(s) { speed = s; press('data-speed', s); }
+// Keep the dropdowns, checkboxes, badges and legend in step with the state.
+function syncControls() {
+  $('win').value = String(win); $('mag').value = String(minMag); $('depthSel').value = String(depthSel); $('speed').value = String(speed);
+  document.querySelectorAll('[data-layer]').forEach((b) => { b.checked = layers[b.dataset.layer]; });
+  const off = Object.values(layers).filter((v) => !v).length, nf = (minMag > 25) + (depthSel >= 0);
+  $('layers-badge').hidden = !off; $('layers-badge').textContent = `${3 - off}/3`;
+  $('filters-badge').hidden = !nf; $('filters-badge').textContent = nf;
+  document.querySelectorAll('#legend [data-l]').forEach((el) => { el.hidden = !layers[el.dataset.l]; });
+}
+function setMag(m) { minMag = m; syncControls(); computeDaily(); refresh(); }
+function setDepth(d) { depthSel = d; syncControls(); computeDaily(); refresh(); }
+function setWin(wn) { win = wn; syncControls(); refresh(); }
+function setSpeed(sp) { speed = sp; syncControls(); }
 $('play').addEventListener('click', () => setPlaying(!playing));
 addEventListener('keydown', (e) => { if (e.code === 'Space' && (e.target === document.body || e.target === canv.fx) && Q) { e.preventDefault(); setPlaying(!playing); } });
-document.querySelectorAll('[data-mag]').forEach((b) => b.onclick = () => setMag(+b.dataset.mag));
-document.querySelectorAll('[data-depth]').forEach((b) => b.onclick = () => setDepth(+b.dataset.depth));
-document.querySelectorAll('[data-win]').forEach((b) => b.onclick = () => setWin(+b.dataset.win));
-document.querySelectorAll('[data-speed]').forEach((b) => b.onclick = () => setSpeed(+b.dataset.speed));
-document.querySelectorAll('[data-layer]').forEach((b) => b.onclick = () => { const l = b.dataset.layer; layers[l] = !layers[l]; b.setAttribute('aria-pressed', layers[l]); refresh(); });
+$('win').onchange = (e) => setWin(+e.target.value);
+$('mag').onchange = (e) => setMag(+e.target.value);
+$('depthSel').onchange = (e) => setDepth(+e.target.value);
+$('speed').onchange = (e) => setSpeed(+e.target.value);
+$('reset-filters').onclick = () => { minMag = 25; depthSel = -1; syncControls(); computeDaily(); refresh(); };
+document.querySelectorAll('[data-layer]').forEach((b) => b.onchange = () => { layers[b.dataset.layer] = b.checked; syncControls(); refresh(); });
+// one dropdown open at a time; click outside or Escape closes it
+document.querySelectorAll('details.dd').forEach((d) => d.addEventListener('toggle', () => { if (d.open) document.querySelectorAll('details.dd').forEach((o) => { if (o !== d) o.open = false; }); }));
+document.addEventListener('click', (e) => { document.querySelectorAll('details.dd[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.dd[open]').forEach((d) => { d.open = false; d.querySelector('summary').focus(); }); });
+
+// ---------------- tabs ----------------
+const TABS = ['map', 'seasons', 'quakes', 'top'];
+let tab = 'map', pendingTab = null;
+function showTab(t, focus) {
+  if (!TABS.includes(t)) return;
+  tab = t;
+  TABS.forEach((x) => {
+    const b = $('tab-' + x), on = x === t;
+    b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('pane-' + x).hidden = !on;
+  });
+  if (focus) $('tab-' + t).focus();
+  if (t === 'map' && Q && $('stage').clientWidth !== W) { const c = zoomed() ? proj.invert([(W / 2 - zt.x) / zt.k, (H / 2 - zt.y) / zt.k]) : null; pendingView = c ? { c, z: zt.k } : null; resize(); }
+  seasonKey = ''; dirty.charts = true; dirty.stats = true; writeHash();
+}
+function drawActiveTab() {
+  if (tab === 'quakes') drawCharts();
+  else if (tab === 'top') drawTop();
+  else if (tab === 'seasons') maybeSeason();
+}
+document.querySelectorAll('[role=tab]').forEach((b) => {
+  b.onclick = () => showTab(b.dataset.tab);
+  b.onkeydown = (e) => {
+    const k = TABS.indexOf(tab), n = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (n != null) { e.preventDefault(); showTab(TABS[(n + TABS.length) % TABS.length], true); }
+  };
+});
 $('csv').addEventListener('click', () => {
   const rows = ['time_utc,latitude,longitude,depth_km,magnitude,place,usgs_id'], z = zoomed();
   for (let i = firstIndexFrom(winStart()), to = lastIndexBefore(cursor); i <= to; i++) if (passes(i) && (!z || inView(i))) {
@@ -977,7 +1053,7 @@ function writeHash(now) {
   hashTimer = setTimeout(() => {
     if (!Q || !proj) return;
     const p = new URLSearchParams();
-    p.set('d', Math.round(cursor / DAY_MIN)); p.set('w', win);
+    p.set('d', Math.round(cursor / DAY_MIN)); p.set('w', win); if (tab !== 'map') p.set('tab', tab);
     if (zoomed()) { const c = proj.invert([(W / 2 - zt.x) / zt.k, (H / 2 - zt.y) / zt.k]); if (c) { p.set('c', `${c[0].toFixed(2)},${c[1].toFixed(2)}`); p.set('z', zt.k.toFixed(2)); } }
     if (minMag !== 25) p.set('m', minMag); if (depthSel >= 0) p.set('dep', depthSel);
     const off = Object.keys(layers).filter((l) => !layers[l]); if (off.length) p.set('off', off.join(','));
@@ -988,10 +1064,11 @@ function writeHash(now) {
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1)); if (![...p.keys()].length) return;
   if (p.has('d')) { cursor = Math.min(endT(), Math.max(0, +p.get('d') * DAY_MIN)); hashHadTime = true; }
-  if (p.has('w')) { win = [0, 7, 30].includes(+p.get('w')) ? +p.get('w') : 30; press('data-win', win); }
-  if (p.has('m')) { minMag = +p.get('m') || 25; press('data-mag', minMag); }
-  if (p.has('dep')) { depthSel = +p.get('dep'); press('data-depth', depthSel); }
-  if (p.has('off')) p.get('off').split(',').forEach((l) => { if (l in layers) { layers[l] = false; const b = document.querySelector(`[data-layer="${l}"]`); if (b) b.setAttribute('aria-pressed', 'false'); } });
+  if (p.has('w')) win = [0, 7, 30].includes(+p.get('w')) ? +p.get('w') : 30;
+  if (p.has('m')) minMag = [25, 40, 50, 60].includes(+p.get('m')) ? +p.get('m') : 25;
+  if (p.has('dep')) depthSel = [-1, 0, 1, 2].includes(+p.get('dep')) ? +p.get('dep') : -1;
+  if (p.has('off')) p.get('off').split(',').forEach((l) => { if (l in layers) layers[l] = false; });
+  if (p.has('tab') && TABS.includes(p.get('tab'))) pendingTab = p.get('tab');
   if (p.has('c') && p.has('z')) pendingView = { c: p.get('c').split(',').map(Number), z: +p.get('z') };
   if (p.has('s')) pendingSel = p.get('s');
 }
