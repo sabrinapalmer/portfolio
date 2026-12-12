@@ -2,7 +2,7 @@
 export const quickLinks = [
   { name: "BrinaMaps", url: "https://brinamaps.com" },
   { name: "Nearly Zero", url: "https://www.wearnearlyzero.com" },
-  { name: "Book a Shoot", url: "/portraits" },
+  { name: "Quakes", url: "/quakes" },
   { name: "Music Analyst", url: "/musicanalyst" },
   { name: "Net Worth", url: "/networth" },
   { name: "Workout", url: "/workout" },

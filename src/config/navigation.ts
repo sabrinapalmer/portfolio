@@ -19,7 +19,7 @@ export const navItems = [
     path: "art",
     name: "Art",
     icon: Palette,
-    description: "Film photography and booking a shoot",
+    description: "Film photography",
     gradient: "from-purple-400 to-pink-400",
   },
   {

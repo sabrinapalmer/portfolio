@@ -5,6 +5,21 @@ import { pageTransition } from "../utils/animation";
 
 const experiences = [
   {
+    role: "Sales Engineer",
+    company: "Datadog",
+    location: "Chicago, IL",
+    period: "January 2025 - March 2026",
+    achievements: [] as string[],
+    technologies: [
+      "Datadog",
+      "Observability",
+      "Log Management",
+      "Technical Presentations",
+      "Technical Sales",
+      "Solution Architecture",
+    ],
+  },
+  {
     role: "Data Projects Engineer, SE Strategy & Operations",
     company: "Splunk",
     location: "Remote, Chicago, IL",
@@ -158,6 +173,7 @@ const Experience = () => {
                     {experience.period}
                   </p>
                 </div>
+                {experience.achievements.length > 0 && (
                 <ul className="font-josefin space-y-2 text-gray-600 mb-4">
                   {experience.achievements.map((achievement, i) => (
                     <li key={i} className="flex items-start">
@@ -168,6 +184,7 @@ const Experience = () => {
                     </li>
                   ))}
                 </ul>
+                )}
                 <div className="font-josefin flex flex-wrap gap-2">
                   {experience.technologies.map((tech, i) => (
                     <span
