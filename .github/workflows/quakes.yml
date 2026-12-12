@@ -1,0 +1,42 @@
+name: Quakes data
+# Builds the data file for sabrinapalmer.com/quakes: the last year of magnitude 2.5+ earthquakes from the USGS catalog.
+# The file is force-pushed as the only commit on the `quakes-data` branch (so the repo doesn't grow by a megabyte a
+# day), and vercel.json serves it at /quakes/data.json straight from that branch. No site redeploy is needed.
+# Runs daily, on demand from the Actions tab, and whenever the build script or this workflow changes.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 6 * * *'
+  push:
+    paths:
+      - 'scripts/quakes/**'
+      - '.github/workflows/quakes.yml'
+permissions:
+  contents: write
+concurrency:
+  group: quakes-data
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Fetch and pack a year of quakes
+        env:
+          QUAKE_OUT: ${{ runner.temp }}/out/data.json
+        run: node scripts/quakes/build.mjs
+      - name: Publish to the quakes-data branch
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          git init -q -b quakes-data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf '# Quakes data\n\nBuilt daily by .github/workflows/quakes.yml on the default branch. Do not edit; every run replaces this branch.\nSource: U.S. Geological Survey earthquake catalog (public domain).\n' > README.md
+          git add data.json README.md
+          git commit -q -m "Quakes data $(date -u +%Y-%m-%d)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" quakes-data
+          echo "::notice::published $(node -p 'require("./data.json").count') quakes"
