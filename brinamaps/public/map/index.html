@@ -3998,7 +3998,7 @@ async function borderWaits() {
   return borderData;
 }
 // The usual wait at each crossing for the next 8 hours (15-minute steps, from waits BrinaMaps' server records every
-// 15 minutes), so a trip that reaches the border later counts the line it will meet, not the one there now
+// 15 minutes). Used only when planning, to suggest a later start; route times always use the live wait.
 let borderUsual = null, borderUsualAt = 0;
 async function borderForecast() {
   if (borderUsual && Date.now() - borderUsualAt < 600000) return borderUsual;
@@ -4075,22 +4075,20 @@ async function checkBorder(list) {
     b.mine = lk; b.laneKey = use || lk; b.lane = LANES[b.laneKey]; b.wait = use ? l.minutes : null; b.status = l ? l.status : ''; b.updated = l ? l.updated : '';
     b.closed = !use && (/closed/i.test(hit.status) || /closed|n\/a/i.test(b.status || ''));
     b.yours = use && use !== lk ? { lane: LANES[lk], wait: open(lk) ? open(lk).minutes : null } : null;
-    // Reaching the line more than 20 minutes from now: count the wait expected then. Not while navigating close to it.
-    b.ahead = false; b.waitNow = null; b.leave = null;
-    if (!b.closed && fc && b.eta > 1200) {
-      const g = waitAhead(fc, hit.number, b.laneKey, b.wait, b.eta);
-      if (g != null) { b.waitNow = b.wait; b.wait = g; b.ahead = true; }
-    }
-    // Planning (not driving yet): a later start that meets a much shorter line, within the next 4 hours
+    // Planning (not driving yet): a later start that usually meets a much shorter line, within the next 4 hours.
+    // The live wait stays the one counted in the route; this only adds a suggestion.
+    b.leave = null;
     if (!b.closed && fc && !nav && b.wait != null) {
-      const later = [];
+      const usualNow = waitAhead(fc, hit.number, b.laneKey, b.wait, b.eta), later = [];
       for (let d = 15; d <= 240; d += 15) {
-        const g = waitAhead(fc, hit.number, b.laneKey, b.waitNow != null ? b.waitNow : b.wait, b.eta + d * 60);
+        const g = waitAhead(fc, hit.number, b.laneKey, b.wait, b.eta + d * 60);
         if (g != null) later.push({ d, wait: g });
       }
       // the earliest start within 5 minutes of the shortest line, so it never says "wait 3 hours" to save 4 minutes
       const least = Math.min(...later.map(x => x.wait)), best = later.find(x => x.wait <= least + 5);
-      if (best && b.wait - best.wait >= 15) b.leave = best;
+      // compared with what leaving now is expected to meet (the line can clear before you get there too)
+      const now = usualNow != null ? Math.min(b.wait, usualNow) : b.wait;
+      if (best && now - best.wait >= 15) b.leave = best;
     }
     // Other crossings within about 60 km, with the shortest line your pass lets you use there, so a quicker port shows
     const here = PORTS.find(([n]) => n.toLowerCase() === b.port.toLowerCase());
@@ -4131,11 +4129,9 @@ function borderRows(rt, short) {   // [label, value] rows for the border on this
   const lane = b.lane || 'Regular', rows = short ? [] : [['Crossing', name]];
   rows.push(['Time to the line', fmtTime(b.eta) + ' \u00b7 ' + clock(b.eta)]);
   const known = b.wait != null || b.closed;   // with no wait reported, no lane name either
-  const inLine = b.ahead ? (LANG === 'es' ? 'En la fila al llegar' : 'In line when you get there') : LANG === 'es' ? 'En la fila' : 'In line';
-  const nowNote = b.ahead ? (b.waitNow != null ? (LANG === 'es' ? ' (ahora ' : ' (now ') + fmtTime(b.waitNow * 60) + ')' : LANG === 'es' ? ' (lo usual)' : ' (usual)') : '';
-  rows.push([inLine + (known ? ' (' + (LANG === 'es' ? tr(lane) : lane) + ')' : ''), b.closed ? tr('Closed now') : b.wait == null ? tr('No time reported') : (b.wait ? 'about ' + fmtTime(b.wait * 60) : tr('No wait')) + nowNote]);
+  rows.push([LANG === 'es' ? 'En la fila' + (known ? ' (' + tr(lane) + ')' : '') : 'In line' + (known ? ' (' + lane + ')' : ''), b.closed ? tr('Closed now') : b.wait == null ? tr('No time reported') : b.wait ? 'about ' + fmtTime(b.wait * 60) : tr('No wait')]);
   if (!b.closed && b.wait != null) rows.push(['Across', 'about ' + clock(b.eta + b.wait * 60)]);
-  if (b.leave) rows.push([(LANG === 'es' ? 'Sal a las ' : 'Leave at ') + clock(b.leave.d * 60), LANG === 'es' ? 'unos ' + fmtTime(b.leave.wait * 60) + ' en la fila' : 'about ' + fmtTime(b.leave.wait * 60) + ' in line']);
+  if (b.leave) rows.push([(LANG === 'es' ? 'Sal a las ' : 'Leave at ') + clock(b.leave.d * 60), LANG === 'es' ? 'normalmente unos ' + fmtTime(b.leave.wait * 60) + ' en la fila' : 'usually about ' + fmtTime(b.leave.wait * 60) + ' in line']);
   if (b.yours && !short) rows.push([laneWait(b.yours.lane), waitOf(b.yours.wait)]);
   return rows;
 }

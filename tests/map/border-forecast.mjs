@@ -1,6 +1,5 @@
-// Border waits ahead: a trip that reaches the line later counts the wait expected then (the usual wait at that time,
-// moved by how far today's line is from usual, fading over two hours), and when planning, a later start that meets a
-// much shorter line is offered. With no forecast, the wait now is used as before.
+// Border waits: the route always counts the live wait. When planning, the usual waits (recorded by BrinaMaps'
+// server) only add a suggestion to leave later when that usually meets a much shorter line. No forecast: no suggestion.
 import { chromium } from 'playwright-core';
 import fs from 'fs';
 const ROOT = new URL('../../', import.meta.url).pathname, CHROME = process.env.CHROME_PATH || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
@@ -35,20 +34,20 @@ const run = (before) => p.evaluate(async before => {
   borderData = null; borderUsual = null;
   await checkBorder([rt]);
   const x = rt.border;
-  return { eta: x.eta, wait: x.wait, now: x.waitNow, ahead: x.ahead, leave: x.leave, time: rt.time, rows: borderRows(rt).map(r => r.join(': ')) };
+  return { eta: x.eta, wait: x.wait, leave: x.leave, rows: borderRows(rt).map(r => r.join(': ')) };
 }, before);
-const far = await run(5400);   // 1.5 hours away: past the busy hour
+const far = await run(5400);   // 1.5 hours away: the rush will be over when you get there
 console.log(far);
-check(far.ahead && far.now === 100 && far.wait === 30, 'arriving in 1.5 h counts the wait expected then (25 usual + 10 over usual, faded), not the 100 now');
-check(far.rows.some(r => /In line when you get there.*about 30 min.*now 1 h 40 min/.test(r)), 'the row says the wait when you get there and the wait now');
-check(!far.leave, 'no later start offered when leaving now already meets the short line');
-const soon = await run(1800);   // 30 minutes away: still in the busy hour
+check(far.wait === 100 && far.rows.some(r => /^In line \(Regular lane\): about 1 h 40 min$/.test(r)), 'the route counts the live wait (100 min), not a guess');
+check(!far.leave, 'no later start offered when leaving now already reaches the line after the rush');
+const soon = await run(1800);   // 30 minutes away: still in the rush
 console.log(soon);
-check(soon.ahead && soon.wait === 98, 'arriving in 30 min, in the busy hour: about 98 min');
-check(soon.leave && soon.leave.d === 30 && soon.leave.wait === 31 && soon.rows.some(r => /^Leave at .*: about 3\d min in line$/.test(r)), 'a start 30 minutes later, reaching the line as the rush ends, is offered, with its wait');
-const close = await run(600);   // 10 minutes away: the wait now
-check(!close.ahead && close.wait === 100, 'close to the line: the wait reported now');
+check(soon.wait === 100, 'live wait counted');
+check(soon.leave && soon.leave.d === 30 && soon.leave.wait === 31 && soon.rows.some(r => /^Leave at .*: usually about 31 min in line$/.test(r)), 'a start 30 minutes later, reaching the line as the rush ends, is suggested as "usually"');
 forecastOn = false;
-const none = await run(5400);
-check(!none.ahead && none.wait === 100 && !none.leave, 'no forecast yet: the wait now, as before');
+const none = await run(1800);
+check(none.wait === 100 && !none.leave && !none.rows.some(r => /^Leave at/.test(r)), 'no forecast yet: live wait only, no suggestion');
+await p.evaluate(() => { nav = { crossed: null }; }); forecastOn = true;
+const driving = await run(1800);
+check(driving.wait === 100 && !driving.leave, 'while driving: live wait only, no suggestion');
 console.log('errors', errs); await b.close(); if (errs.length) process.exit(1);
