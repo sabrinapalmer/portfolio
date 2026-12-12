@@ -37,19 +37,6 @@ const projects: Project[] = [
     links: { demo: "https://brinamaps.com" },
   },
   {
-    title: "SMP Photography",
-    description:
-      "Booking pages for my photography in Baja: beach, family and dog portrait sessions at La Salina, and " +
-      "Airbnb, VRBO and real estate listing photos for the Rosarito to Ensenada area.",
-    tags: ["HTML", "CSS", "Booking"],
-    type: "web",
-    date: "2026-10-28",
-    links: {
-      demo: "/portraits",
-      extra: { label: "Listing Photos", url: "/listings" },
-    },
-  },
-  {
     title: "A Year of Earthquakes",
     description:
       "Every magnitude 2.5+ earthquake on Earth from the last 365 days, replayed on a map so the edges of the " +
@@ -103,7 +90,7 @@ const projects: Project[] = [
     title: "Personal Portfolio",
     description:
       "This site: a playful, animated home for my work, photography and tools. It also hosts the Net Worth Ledger, " +
-      "Workout, Music Analyst and photography booking pages.",
+      "Workout, Music Analyst and A Year of Earthquakes pages.",
     tags: ["React", "Tailwind CSS", "Vite", "Vercel", "TypeScript"],
     type: "web",
     image: Portfolio,

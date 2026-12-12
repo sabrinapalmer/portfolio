@@ -9,10 +9,8 @@ Portfolio site (React + Vite + Tailwind), deployed on Vercel from `master`.
 | `/` | Home: intro, main nav, quick links | `src/pages/Home.tsx` |
 | `/experience` | Work history | `src/pages/Experience.tsx` |
 | `/projects` | Websites, apps, tools and games, grouped by type | `src/pages/Projects.tsx` |
-| `/art` | Film photography gallery and booking links | `src/pages/Art.tsx` |
+| `/art` | Film photography gallery | `src/pages/Art.tsx` |
 | `/contact` | Contact form (EmailJS) | `src/pages/Contact.tsx` |
-| `/portraits` | SMP Photography: beach, family and dog sessions | `public/portraits.html` |
-| `/listings` | SMP Photography: Airbnb and real estate photos | `public/listings.html` |
 | `/musicanalyst` | Music Analyst (Spotify export dashboard) | `public/musicanalyst.html` |
 | `/networth` | Net Worth Ledger | `public/networth/index.html` |
 | `/workout` | Workout planner | `public/workout/index.html` |
