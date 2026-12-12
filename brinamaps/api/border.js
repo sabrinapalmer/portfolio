@@ -11,6 +11,17 @@ export default async function handler(req) {
   const origin = req.headers.get('origin') || '', cors = {};
   if (origin && ORIGINS.some(o => o.test(origin))) { cors['Access-Control-Allow-Origin'] = '*'; }   // '*': one cached copy for the website and the app alike
   else if (origin) return new Response('{"error":"origin not allowed"}', { status: 403, headers: { 'Content-Type': 'application/json' } });
+  // ?forecast=1: the usual wait at each crossing for the next 8 hours, from the waits BrinaMaps' own server records
+  if (new URL(req.url).searchParams.get('forecast')) {
+    try {
+      const base = (process.env.VALHALLA_URL || '').replace(/\/$/, '');
+      const r = await fetch(base + '/places/border/forecast', { headers: { 'X-Router-Key': process.env.VALHALLA_KEY || '' }, signal: AbortSignal.timeout(9000) });
+      if (!r.ok) throw new Error('status ' + r.status);
+      return new Response(await r.text(), { headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=600, max-age=300' }, cors) });
+    } catch (e) {
+      return new Response('{"error":"forecast unavailable"}', { status: 502, headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, cors) });
+    }
+  }
   let data;
   const tries = [];   // what the agency's site answered, for /api/border?debug=1 and the server log
   try {

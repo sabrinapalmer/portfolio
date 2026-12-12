@@ -13,6 +13,8 @@ behind the same X-Router-Key as the routers, and the website reaches it through 
   POST /report {place_id,name,lat,lon,hours,note,sender}  -> {id}    (at most 10 an hour per sender)
   POST /report-note {id, sender, osm}          the OpenStreetMap note made for a report
   GET  /border                                 the US border agency's wait-time list, fetched from here, kept a minute
+  GET  /border/forecast                        the usual wait at each crossing into the US for the next 8 hours, in
+                                               15-minute steps, from the waits this server has recorded (every 15 minutes)
   POST /problem, GET /problems?days=7          problem reports from the app, kept 30 days
 """
 import json, math, os, re, sqlite3, threading, time, unicodedata
@@ -21,6 +23,7 @@ from urllib.parse import urlparse, parse_qs
 
 DATA = os.environ.get('PLACES_DB', '/srv/places/current.db')       # a link to the newest place file
 REPORTS = os.environ.get('PLACES_REPORTS', '/srv/places/reports.db')
+BORDER_HIST = os.environ.get('BORDER_HIST', os.path.join(os.path.dirname(REPORTS), 'border.db'))
 PORT = int(os.environ.get('PLACES_PORT', '8010'))
 COLS = ['id', 'name', 'kind', 'cat', 'lat', 'lon', 'addr', 'city', 'region', 'cc', 'phone', 'website', 'hours', 'facts', 'wikidata', 'wikipedia']
 SEL = ', '.join('p.' + c for c in COLS) + ', p.norm'
@@ -541,6 +544,129 @@ def border():
             return 502, {'error': 'border agency unreachable: ' + str(e)[:120]}
 
 
+# ---------- Border wait history and the usual wait ahead ----------
+# The agency publishes only the wait now. This server records it every 15 minutes, by each port's own clock (day of
+# the week and time of day), keeps 12 weeks, and answers with the usual wait at each time over the next 8 hours.
+# The app turns that into the wait when you get to the line, and a better time to leave.
+
+def port_zone(num):
+    """A port's time zone from its agency number: 25xx California, 26xx Arizona (no daylight saving), 24xx El Paso and
+    New Mexico (Presidio, 2403, is on Central time), 23xx and 53xx the rest of Texas"""
+    from zoneinfo import ZoneInfo
+    n = str(num or '')
+    z = 'America/Los_Angeles' if n.startswith('25') else 'America/Phoenix' if n.startswith('26') else \
+        'America/Chicago' if n.startswith('2403') else 'America/Denver' if n.startswith('24') else 'America/Chicago'
+    try:
+        return ZoneInfo(z)
+    except Exception:
+        return None
+
+
+def week_slot(ts, zone):
+    """(day of the week 0-6, 15-minute slot of the day 0-95) on that clock"""
+    import datetime
+    t = datetime.datetime.fromtimestamp(ts, zone) if zone else datetime.datetime.utcfromtimestamp(ts - 8 * 3600)
+    return t.weekday(), (t.hour * 60 + t.minute) // 15
+
+
+def hist_db():
+    c = sqlite3.connect(BORDER_HIST, timeout=10)
+    c.executescript('CREATE TABLE IF NOT EXISTS waits (port TEXT, lane TEXT, ts INTEGER, dow INTEGER, slot INTEGER, minutes INTEGER);'
+                    'CREATE INDEX IF NOT EXISTS waits_ts ON waits(ts);')
+    return c
+
+
+LANE_KEYS = (('standard', 'standard_lanes'), ('sentri', 'NEXUS_SENTRI_lanes'), ('ready', 'ready_lanes'))
+
+
+def border_samples(data, now):
+    """Rows to keep from one copy of the agency's list: crossings from Mexico, cars, lanes with a wait reported"""
+    out = []
+    for p in data if isinstance(data, list) else []:
+        if not re.search('mexic', p.get('border') or '', re.I) or not p.get('port_number'):
+            continue
+        dow, slot = week_slot(now, port_zone(p['port_number']))
+        pv = p.get('passenger_vehicle_lanes') or {}
+        for key, name in LANE_KEYS:
+            l = pv.get(name) or {}
+            m = l.get('delay_minutes')
+            if m in ('', None) or re.search('closed|n/a|pending', l.get('operational_status') or '', re.I):
+                continue
+            try:
+                out.append((str(p['port_number']), key, int(now), dow, slot, max(0, min(600, int(float(m))))))
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
+def record_border():
+    code, body = border()
+    if code != 200:
+        return 0
+    rows = border_samples(body, time.time())
+    if rows:
+        c = hist_db()
+        with c:
+            c.executemany('INSERT INTO waits VALUES (?,?,?,?,?,?)', rows)
+            c.execute('DELETE FROM waits WHERE ts < ?', (int(time.time()) - 84 * 86400,))
+        c.close()
+        forecast_cache['at'] = 0
+    return len(rows)
+
+
+def border_recorder():
+    while True:
+        time.sleep(900 - time.time() % 900 + 60)   # a minute after each quarter hour
+        try:
+            record_border()
+        except Exception:
+            pass
+
+
+forecast_cache = {'at': 0, 'body': None}
+
+
+def usual_waits(rows):
+    """{(port, lane): {(dow, slot): (minutes, days)}} from (port, lane, dow, slot, minutes, day) rows: the middle value
+    of the waits at that time of the week, its own 15 minutes and the ones either side, over the weeks kept"""
+    by = {}
+    for port, lane, dow, slot, m, day in rows:
+        for d in (-1, 0, 1):
+            k = (dow + (slot + d) // 96) % 7, (slot + d) % 96
+            by.setdefault((port, lane), {}).setdefault(k, []).append((m, day))
+    out = {}
+    for pl, slots in by.items():
+        o = out[pl] = {}
+        for k, v in slots.items():
+            ms = sorted(x[0] for x in v)
+            o[k] = (ms[len(ms) // 2], len({x[1] for x in v}))
+    return out
+
+
+def border_forecast(now=None):
+    """The usual wait for each port and lane over the next 8 hours, by the port's clock: 33 values in 15-minute steps
+    from the quarter hour now, null where fewer than 2 different days were recorded at that time"""
+    now = now or time.time()
+    if forecast_cache['body'] and now - forecast_cache['at'] < 900:
+        return 200, forecast_cache['body']
+    c = hist_db()
+    rows = c.execute('SELECT port, lane, dow, slot, minutes, ts / 86400 FROM waits WHERE ts > ?', (int(now) - 56 * 86400,)).fetchall()
+    days = c.execute('SELECT (max(ts) - min(ts)) / 86400.0 FROM waits').fetchone()[0] or 0
+    c.close()
+    usual, ports = usual_waits(rows), {}
+    for (port, lane), slots in usual.items():
+        z = port_zone(port)
+        vals = []
+        for i in range(33):
+            v = slots.get(week_slot(now + i * 900, z))
+            vals.append(v[0] if v and v[1] >= 2 else None)
+        if any(v is not None for v in vals):
+            ports.setdefault(port, {})[lane] = vals
+    body = {'at': int(now), 'step': 15, 'days': round(days, 1), 'ports': ports}
+    forecast_cache.update(at=now, body=body)
+    return 200, body
+
+
 def health():
     c = db()
     if not c:
@@ -585,6 +711,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(*health())
             if u.path == '/border':
                 return self.send(*border())
+            if u.path == '/border/forecast':
+                return self.send(*border_forecast())
             if u.path == '/problems':
                 return self.send(*list_problems(f('days', 0.1, 30, 7)))
             if not db():
@@ -632,5 +760,6 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     os.makedirs(os.path.dirname(REPORTS), exist_ok=True)
+    threading.Thread(target=border_recorder, daemon=True).start()
     ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer(('127.0.0.1', PORT), H).serve_forever()
