@@ -37,11 +37,12 @@ const projects: Project[] = [
     links: { demo: "https://brinamaps.com" },
   },
   {
-    title: "A Year of Earthquakes",
+    title: "A Year of Earthquakes, Volcanoes and Fire",
     description:
-      "Every magnitude 2.5+ earthquake on Earth from the last 365 days, replayed on a map so the edges of the " +
-      "tectonic plates draw themselves. Refreshed daily from the **USGS** catalog by a scheduled pipeline.",
-    tags: ["D3", "Canvas", "Data Pipeline", "GitHub Actions"],
+      "A year of the planet on one interactive map: every magnitude 2.5+ earthquake, volcanic heat and satellite-spotted " +
+      "fire. Quakes and volcanoes trace the plate edges; fires follow the seasons. Zoom anywhere, click anything. " +
+      "Refreshed daily from **USGS** and **NASA FIRMS** by a scheduled pipeline.",
+    tags: ["D3", "Canvas", "Data Pipeline", "GitHub Actions", "NASA FIRMS"],
     type: "web",
     date: "2026-12-12",
     links: { demo: "/quakes" },

@@ -27,3 +27,6 @@ dist-ssr
 __pycache__/
 tests/map/_shot.mjs
 public/quakes/data.json
+public/quakes/fires.json
+public/quakes/volcanoes.json
+public/quakes/fires-cache.json.gz
