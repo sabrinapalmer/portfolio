@@ -1057,8 +1057,13 @@ const OFF = { tiles: '', glyphs: '', puts: 0 };
 let offDb = null;
 function idb() {
   return offDb || (offDb = new Promise((res, rej) => {
-    const r = indexedDB.open('map-offline', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('saved'); r.result.createObjectStore('seen', { keyPath: 'k' }).createIndex('t', 't'); };
+    const r = indexedDB.open('map-offline', 2);
+    r.onupgradeneeded = () => {   // v1: map pieces; v2: "me", a second copy of your own places and settings
+      const d = r.result, has = n => d.objectStoreNames.contains(n);
+      if (!has('saved')) d.createObjectStore('saved');
+      if (!has('seen')) d.createObjectStore('seen', { keyPath: 'k' }).createIndex('t', 't');
+      if (!has('me')) d.createObjectStore('me');
+    };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
 }
@@ -1071,6 +1076,50 @@ function offSeen(k, b) {
     if (!(n > 1500)) return;
     idb().then(db => { let left = n - 1000; const c = db.transaction('seen', 'readwrite').objectStore('seen').index('t').openCursor(); c.onsuccess = () => { const cur = c.result; if (cur && left-- > 0) { cur.delete(); cur.continue(); } }; });
   });
+}
+// ---------- Your own data, kept in three places ----------
+// Saved places, Home/Work, visits, recent searches, settings and Premium codes are read from fast local storage, and
+// every change is also copied (a second later) to the map database and, in the iPhone app, to the phone's own app
+// settings, which iOS does not clear to free space. If the fast copy is ever lost (a browser clearing site data, the
+// phone short on space), it is put back from the others on the next start.
+const MINE = ['map.saved', 'map.places', 'map.visits', 'map.recent', 'map.avoid', 'map.prefs', 'map.areas', 'map.trip', 'map.premiumGift', 'map.premiumPass'];
+const PREFS_NATIVE = (() => { try { return NATIVE ? plugin('Preferences') : null; } catch (e) { return null; } })();
+const meGet = k => idbDo('me', 'readonly', s => s.get(k));
+const meSet = (k, v) => idbDo('me', 'readwrite', s => v == null ? s.delete(k) : s.put(v, k));
+const mirrorDue = new Set(); let mirrorT = 0;
+function mirror(k) {
+  if (!MINE.includes(k)) return;
+  mirrorDue.add(k); clearTimeout(mirrorT);
+  mirrorT = setTimeout(() => {
+    const ks = [...mirrorDue]; mirrorDue.clear();
+    ks.forEach(k2 => {
+      const raw = localStorage.getItem(k2);
+      meSet(k2, raw).catch(() => {});
+      if (PREFS_NATIVE) PREFS_NATIVE.set({ key: k2, value: raw == null ? '' : raw }).catch(() => {});
+    });
+    keepForGood();
+  }, 1000);
+}
+// Ask the browser not to clear the map database when space runs low (Safari otherwise may, for a site you have not
+// opened in a while). Asked once something of yours is saved, after you have used the page.
+let askedKeep = false;
+function keepForGood() {
+  if (askedKeep || NATIVE || !navigator.storage || !navigator.storage.persist || !(navigator.userActivation && navigator.userActivation.hasBeenActive)) return;
+  askedKeep = true;
+  navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
+}
+// On start: anything missing from fast storage but kept elsewhere is put back, then the page starts again once with it
+async function restoreMine() {
+  let back = 0;
+  for (const k of MINE) {
+    if (localStorage.getItem(k) != null) continue;
+    let v = await meGet(k).catch(() => undefined);
+    if ((v == null || v === '') && PREFS_NATIVE) { try { v = (await PREFS_NATIVE.get({ key: k })).value; } catch (e) {} }
+    if (v != null && v !== '') { try { localStorage.setItem(k, v); back++; } catch (e) {} }
+  }
+  if (back && !sessionStorage.getItem('map.restored')) { sessionStorage.setItem('map.restored', '1'); location.reload(); return; }
+  // the first time this version runs: copy what is already here
+  if (!(await meGet('map.mirrored').catch(() => null))) { MINE.forEach(k => localStorage.getItem(k) != null && mirror(k)); meSet('map.mirrored', Date.now()); }
 }
 function realUrl(key) {   // 't/z/x/y' -> tile address, 'g/fontstack/range' -> label font address
   const rest = key.slice(2);
@@ -1162,7 +1211,7 @@ async function saveTrip(rt) {
     const [px, py] = ptile(c[i][0], c[i][1]); pk.add('p/' + PZ + '/' + px + '/' + py);
   }
   if (tk.size > 4000 || pk.size > 120) return;   // a very long trip: save areas along it by hand instead
-  const all = store('map.trips') || [], trips = all.slice(-1), owned = [], keys = [...tk, ...pk];
+  const all = await tripsGet(), trips = all.slice(-1), owned = [], keys = [...tk, ...pk];
   let next = 0;
   const work = async () => {
     while (next < keys.length && id === tripSaving && navigator.onLine !== false) {
@@ -1179,19 +1228,85 @@ async function saveTrip(rt) {
   await Promise.all([work(), work(), work()]);
   if (id !== tripSaving) return;
   const keep = new Set([...owned, ...trips.flatMap(t => t.keys)]);
-  (store('map.trips') || []).slice(0, -1).forEach(t => t.keys.forEach(k => { if (!keep.has(k)) idbDo('saved', 'readwrite', s => s.delete(k)); }));
-  store('map.trips', trips.concat([{ at: Date.now(), keys: owned }]));
+  const bub = new Set(((await meGet('map.bubble').catch(() => null)) || { keys: [] }).keys);   // pieces kept around your places stay
+  (await tripsGet()).slice(0, -1).forEach(t => t.keys.forEach(k => { if (!keep.has(k) && !bub.has(k)) idbDo('saved', 'readwrite', s => s.delete(k)); }));
+  await meSet('map.trips', trips.concat([{ at: Date.now(), keys: owned }]));
 }
-function tripDisown(keys) {   // pieces of an area you saved yourself stay, whatever happens to old trips
-  const ks = new Set(keys), trips = store('map.trips'); if (!trips) return;
-  store('map.trips', trips.map(t => ({ at: t.at, keys: t.keys.filter(k => !ks.has(k)) })));
+// Which saved pieces belong to recent trips: kept in the database (a list of thousands of names, too big for fast storage)
+async function tripsGet() {
+  let t = await meGet('map.trips').catch(() => undefined);
+  if (t === undefined) { t = store('map.trips'); if (t) { await meSet('map.trips', t); localStorage.removeItem('map.trips'); } }
+  return t || [];
+}
+async function tripDisown(keys) {   // pieces of an area you saved yourself stay, whatever happens to old trips or your places
+  const ks = new Set(keys), trips = await tripsGet();
+  if (trips.length) await meSet('map.trips', trips.map(t => ({ at: t.at, keys: t.keys.filter(k => !ks.has(k)) })));
+  const b = await meGet('map.bubble').catch(() => null);
+  if (b && b.keys) await meSet('map.bubble', Object.assign(b, { keys: b.keys.filter(k => !ks.has(k)) }));
+}
+// ---------- Around your places, kept without asking ----------
+// The map and the place list around Home, Work, your named places, saved places and the places you go most (up to 25)
+// are kept on the phone and refreshed every two weeks, so search and the map work there with no signal and open at
+// once. On Wi-Fi or a normal connection only (never on Low Data Mode), a little at a time, after the map is idle.
+// About 15 map pieces and one place square per place: a few MB in all.
+function bubblePlaces() {
+  const list = [places.home, places.work, ...(places.mine || []), ...saved,
+    ...Object.values(visits).filter(v => v && v.p && v.n >= 2).sort((a, b) => b.n - a.n).map(v => v.p)].filter(p => p && isFinite(p.lat) && isFinite(p.lon));
+  const out = [];
+  list.forEach(p => { if (out.length < 25 && !out.some(o => meters([o.lat, o.lon], [p.lat, p.lon]) < 800)) out.push(p); });
+  return out;
+}
+function bubbleKeys(list) {
+  const tk = new Set(), pk = new Set();
+  const xy = (lat, lon, z) => { const n = 2 ** z, la = Math.max(-85, Math.min(85, lat)) * Math.PI / 180; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n)]; };
+  list.forEach(p => {
+    const dLat = 1500 / 111000, dLon = dLat / Math.max(0.2, Math.cos(p.lat * Math.PI / 180));
+    for (let z = 12; z <= Math.min(14, OFF.maxzoom || 14); z++) {
+      const [x0, y0] = xy(p.lat + dLat, p.lon - dLon, z), [x1, y1] = xy(p.lat - dLat, p.lon + dLon, z);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tk.add('t/' + z + '/' + x + '/' + y);
+    }
+    const [px, py] = ptile(p.lat, p.lon); pk.add('p/' + PZ + '/' + px + '/' + py);
+  });
+  return [...tk, ...pk];
+}
+let bubbleBusy = false;
+async function keepBubble(force) {
+  if (bubbleBusy || !OFF.tiles || navigator.onLine === false) return;
+  const c = navigator.connection; if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))) return;
+  const list = bubblePlaces(), keys = bubbleKeys(list).slice(0, 900), sig = keys.join('|').length + ':' + list.map(p => p.lat.toFixed(3) + ',' + p.lon.toFixed(3)).join(';');
+  const was = (await meGet('map.bubble').catch(() => null)) || { at: 0, sig: '', keys: [] };
+  if (!force && was.sig === sig && Date.now() - was.at < 14 * 864e5) return;
+  bubbleBusy = true;
+  const stale = Date.now() - was.at >= 14 * 864e5, mine = new Set(was.keys), owned = [];
+  const trips = new Set((await tripsGet()).flatMap(t => t.keys));
+  let next = 0;
+  const work = async () => {
+    while (next < keys.length && navigator.onLine !== false) {
+      const k = keys[next++];
+      try {
+        const have = await idbDo('saved', 'readonly', s => s.getKey(k)) !== undefined;
+        if (have && !mine.has(k) && !trips.has(k)) continue;   // part of an area you saved yourself: yours, not the bubble's
+        if (have && !stale) { owned.push(k); continue; }
+        if (k[0] === 't') await offFetch(k, undefined, true);
+        else { const r = await fetch(API + '/places?v=2&tile=' + k.slice(2)); if (!r.ok) continue; await offSave(k, await r.arrayBuffer()); placeTiles.delete(k); }
+        owned.push(k);
+        await pause(150);   // gently: never in the way of the map or directions
+      } catch (e) {}
+    }
+  };
+  try {
+    await Promise.all([work(), work()]);
+    const keep = new Set(owned);
+    was.keys.forEach(k => { if (!keep.has(k) && !trips.has(k)) idbDo('saved', 'readwrite', s => s.delete(k)); });   // places you removed
+    await meSet('map.bubble', { at: Date.now(), sig, keys: owned, n: list.length });
+  } finally { bubbleBusy = false; }
 }
 function drawOffline() {
   const areas = store('map.areas') || [], mb = areas.reduce((a, x) => a + x.mb, 0);
   $('offUse').textContent = areas.length ? areas.length + (areas.length === 1 ? ' saved area, about ' : ' saved areas, about ') + mb.toFixed(1) + ' MB.' : 'No saved areas yet.';
   $('offClear').style.display = areas.length ? '' : 'none';
 }
-async function clearAreas() { await idbDo('saved', 'readwrite', s => s.clear()); store('map.areas', []); $('offMsg').textContent = 'Saved areas removed.'; drawOffline(); }
+async function clearAreas() { await idbDo('saved', 'readwrite', s => s.clear()); store('map.areas', []); await meSet('map.trips', []); await meSet('map.bubble', null); placeTiles.clear(); $('offMsg').textContent = 'Saved areas removed.'; drawOffline(); }
 // ---------- Premium (live traffic) ----------
 // In the app, traffic is a subscription bought through the App Store; requests go through the site's server, which
 // holds the TomTom key. On the website, traffic still works with a TomTom key you paste into Settings.
@@ -1204,10 +1319,15 @@ const passOk = () => { const p = premium.pass || (premium.pass = store('map.prem
 const hasTraffic = () => !!prefs.ttKey || (premium.active && passOk());
 const tParam = () => passOk() ? '&t=' + encodeURIComponent(premium.pass.pass) : '';
 const ttRoute = (locs, qs) => prefs.ttKey ? `https://api.tomtom.com/routing/1/calculateRoute/${locs}/json?${qs}&key=${encodeURIComponent(prefs.ttKey)}` : `${API}/traffic?ep=route&locs=${locs}&${qs}${tParam()}`;
-function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+function store(k, v) {
+  try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); }
+  catch (e) { if (v === undefined) return null; meSet(k, JSON.stringify(v)).catch(() => {}); return null; }   // fast storage full: the database keeps it
+  mirror(k);
+}
 const prefs = Object.assign({ poiKinds: [], favNames: [], lane: 'standard', fires: true, mode: 'auto', noHwy: false, noToll: false, noFerry: false, noUnpaved: false, simple: false, voice: 'standard', banner: 'standard', lanes: true, landmarks: false, ttKey: '', geoKey: '', showSpeed: true, trafficLayer: true, trafficRoute: true, northUp: false, theme: 'brina', nightTheme: 'twilight', autoNight: true, labels: 'm', showPois: true, showBuildings: true, units: 'mi', lang: 'auto', font: 'jakarta', rig: { h: 11, l: 25, w: 5 } }, store('map.prefs') || {});
 let avoid = store('map.avoid') || [], saved = store('map.saved') || [], recent = store('map.recent') || [];
 let places = store('map.places') || { home: null, work: null }, visits = store('map.visits') || {}, settingPlace = null;   // visits: how often you go to each place
+restoreMine().catch(() => {});
 const pts = { from: null, to: null, stops: [] }, markers = { from: null, to: null, stops: [] };   // stops: places on the way, in order
 const tripPts = () => [pts.from, ...pts.stops, pts.to].filter(Boolean);
 // The same points with a border port to pass through (via = { lat, lon, at }: inserted before point number at)
@@ -1741,6 +1861,7 @@ mapReady = (async () => {
     followMe = false; $('locate').classList.remove('on');
   });
   map.on('idle', () => { nameIdx = null; });   // new tiles may have come in
+  map.once('idle', () => setTimeout(() => keepBubble().catch(() => {}), 20000));   // after the map has settled
   map.on('dragstart', e => {
     if (!e.originalEvent) return;   // only your own drags, not the map's own moves
     if (lastFit) lastFit.moved = true;
@@ -2601,7 +2722,14 @@ function dbFetch(url, signal) {
     e => { clearTimeout(t); if (c.slow) { dbDownUntil = Date.now() + 120000; const x = new Error('place list slow'); x.name = 'SlowError'; throw x; } throw e; });
 }
 async function ownSearch(q, ref, signal) {
-  if (Date.now() < dbDownUntil) return offlinePlaces(q, ref);
+  if (Date.now() < dbDownUntil || navigator.onLine === false) return offlinePlaces(q, ref);
+  // The place list usually answers in a few hundred ms; when it is slower than 1.2 s and the phone has places for
+  // this area, those answer first
+  const local = offlinePlaces(q, ref).catch(() => []);
+  const slow = pause(1200).then(() => local).then(l => l.length ? l : new Promise(() => {}));
+  return Promise.race([serverSearch(q, ref, signal), slow]);
+}
+async function serverSearch(q, ref, signal) {
   try {
     const r = await dbFetch(API + '/places?v=2&q=' + encodeURIComponent(q.trim().toLowerCase().replace(/\s+/g, ' ')) + '&lat=' + ref[0].toFixed(2) + '&lon=' + ref[1].toFixed(2), signal);
     if (!r.ok) return offlinePlaces(q, ref);
@@ -2633,20 +2761,42 @@ async function ownAlong(c, cum, start, tags, r) {
 }
 // Place tiles saved with an offline area: searched on the phone when there is no connection
 const PZ = 12, ptile = (lat, lon) => { const n = 2 ** PZ, la = lat * Math.PI / 180; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n)]; };
-const placeTiles = new Map();
+const placeTiles = new Map();   // place squares read from the database: rows decoded once, names folded once
+async function placeTile(k) {
+  let t = placeTiles.get(k);
+  if (t !== undefined) return t;
+  try {
+    const buf = await offGet(k), j = buf && buf.byteLength ? JSON.parse(new TextDecoder().decode(buf)) : null;
+    t = j ? j.rows.map(row => { const r = {}; j.cols.forEach((c, i) => { r[c] = row[i]; }); r._n = ' ' + fold(r.name || '').replace(/[^a-z0-9]+/g, ' ') + ' '; r._m = fold([r.brand, r.city].filter(Boolean).join(' ')); return r; }) : null;
+  } catch (e) { t = null; }
+  if (placeTiles.size > 60) placeTiles.delete(placeTiles.keys().next().value);
+  placeTiles.set(k, t);
+  return t;
+}
+// Search in the place squares kept on the phone (saved areas, trips, around your places): with no connection, and
+// as the first answer when the place list is slow. Same rules as the server: every word in the name or the town,
+// at least one in the name; words that start a word of the name first, then nearest.
 async function offlinePlaces(q, ref, tags) {
-  const [cx, cy] = ptile(ref[0], ref[1]), words = q ? fold(q).split(/[^a-z0-9]+/).filter(w => w.length > 1) : [], out = [];
-  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
-    const k = 'p/' + PZ + '/' + (cx + dx) + '/' + (cy + dy);
-    let t = placeTiles.get(k);
-    if (t === undefined) { try { const buf = await idbDo('saved', 'readonly', s => s.get(k)); t = buf ? JSON.parse(new TextDecoder().decode(buf)) : null; } catch (e) { t = null; } placeTiles.set(k, t); }
-    if (!t) continue;
-    t.rows.forEach(row => {
-      const r = {}; t.cols.forEach((c, i) => { r[c] = row[i]; });
-      if (words.length ? words.every(w => fold(r.name).includes(w)) : tags && tags.some(g => r.cat === g || (r.cat || '').split(':')[0] === g)) out.push(dbPlace(r));
-    });
-  }
-  return out.sort((a, b) => meters(ref, [a.lat, a.lon]) - meters(ref, [b.lat, b.lon])).slice(0, 20);
+  const [cx, cy] = ptile(ref[0], ref[1]), words = q ? fold(q).split(/[^a-z0-9]+/).filter(w => w.length > 1) : [], hits = [];
+  const sq = []; for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) sq.push('p/' + PZ + '/' + (cx + dx) + '/' + (cy + dy));
+  const tiles = await Promise.all(sq.map(placeTile));
+  tiles.forEach(t => t && t.forEach(r => {
+    if (words.length) {
+      let score = 0, inName = 0;
+      for (const w of words) {
+        if (r._n.includes(' ' + w + ' ')) { score += 14; inName++; }   // a whole word of the name
+        else if (r._n.includes(' ' + w)) { score += 10; inName++; }   // the start of one
+        else if (r._n.includes(w)) { score += 3; inName++; }
+        else if (r._m.includes(w)) score += 5;
+        else return;
+      }
+      if (!inName) return;
+      hits.push([r, score]);
+    } else if (tags && tags.some(g => r.cat === g || (r.cat || '').split(':')[0] === g)) hits.push([r, 0]);
+  }));
+  const d = r => meters(ref, [r.lat, r.lon]);
+  hits.sort((a, b) => (b[1] - 3 * Math.log10(1 + d(b[0]) / 1000)) - (a[1] - 3 * Math.log10(1 + d(a[0]) / 1000)));
+  return hits.slice(0, 20).map(([r]) => Object.assign(dbPlace(r), words.length ? { hit: true } : {}));
 }
 async function nominatimLookup(q, ref, signal) {   // addresses, streets and places, biased to the area around you
   try {
@@ -3987,15 +4137,23 @@ const PORTS = [
 const LANES = { standard: 'Regular lane', ready: 'Ready Lane', sentri: 'SENTRI' };
 let borderData = null, borderAt = 0;
 async function borderWaits() {
-  if (borderData && Date.now() - borderAt < 90000) return borderData;   // the agency updates through the hour: asked again after 90 s
+  if (borderData && !borderData.savedAt && Date.now() - borderAt < 90000) return borderData;   // the agency updates through the hour: asked again after 90 s
+  const got = await borderLive();
+  if (got) { meSet('border.last', { at: Date.now(), ports: got }).catch(() => {}); return got; }
+  // No answer (no signal): the last live waits, if from the last 6 hours, marked with their time
+  const last = await meGet('border.last').catch(() => null);
+  if (last && last.ports && Date.now() - last.at < 6 * 3600000) { borderData = Object.assign(last.ports.slice(), { savedAt: last.at }); borderAt = Date.now(); return borderData; }
+  return borderData;
+}
+async function borderLive() {
   // The border agency's site (behind Akamai) refuses many cloud servers, ours included, with "Access Denied", but
   // answers phones and home connections: ask it directly first, then through the app's server
   try {
     const r = await fetch('https://bwt.cbp.gov/api/bwtnew', { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
     if (r.ok) { const ports = borderTrim(await r.json()); if (ports.length) { borderData = ports; borderAt = Date.now(); return borderData; } }
   } catch (e) {}
-  try { const r = await fetch(API + '/border'); if (r.ok) { borderData = (await r.json()).ports; borderAt = Date.now(); } } catch (e) {}
-  return borderData;
+  try { const r = await fetch(API + '/border'); if (r.ok) { const ports = (await r.json()).ports; if (ports && ports.length) { borderData = ports; borderAt = Date.now(); return borderData; } } } catch (e) {}
+  return null;
 }
 // The usual wait at each crossing for the next 8 hours (15-minute steps, from waits BrinaMaps' server records every
 // 15 minutes). Used only when planning, to suggest a later start; route times always use the live wait.
@@ -4072,6 +4230,7 @@ async function checkBorder(list) {
     let use = open(lk) ? lk : null;
     may.forEach(k => { if (open(k) && (!use || open(k).minutes < open(use).minutes - 5)) use = k; });   // switch only for a real saving
     const l = hit[use || lk];
+    b.asOf = ports.savedAt || null;   // from the last live list kept on the phone (no signal now)
     b.mine = lk; b.laneKey = use || lk; b.lane = LANES[b.laneKey]; b.wait = use ? l.minutes : null; b.status = l ? l.status : ''; b.updated = l ? l.updated : '';
     b.closed = !use && (/closed/i.test(hit.status) || /closed|n\/a/i.test(b.status || ''));
     b.yours = use && use !== lk ? { lane: LANES[lk], wait: open(lk) ? open(lk).minutes : null } : null;
@@ -4129,7 +4288,8 @@ function borderRows(rt, short) {   // [label, value] rows for the border on this
   const lane = b.lane || 'Regular', rows = short ? [] : [['Crossing', name]];
   rows.push(['Time to the line', fmtTime(b.eta) + ' \u00b7 ' + clock(b.eta)]);
   const known = b.wait != null || b.closed;   // with no wait reported, no lane name either
-  rows.push([LANG === 'es' ? 'En la fila' + (known ? ' (' + tr(lane) + ')' : '') : 'In line' + (known ? ' (' + lane + ')' : ''), b.closed ? tr('Closed now') : b.wait == null ? tr('No time reported') : b.wait ? 'about ' + fmtTime(b.wait * 60) : tr('No wait')]);
+  const asOf = b.asOf ? (LANG === 'es' ? ' (a las ' : ' (as of ') + new Date(b.asOf).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (LANG === 'es' ? ', sin señal)' : ', no signal)') : '';
+  rows.push([LANG === 'es' ? 'En la fila' + (known ? ' (' + tr(lane) + ')' : '') : 'In line' + (known ? ' (' + lane + ')' : ''), (b.closed ? tr('Closed now') : b.wait == null ? tr('No time reported') : b.wait ? 'about ' + fmtTime(b.wait * 60) : tr('No wait')) + asOf]);
   if (!b.closed && b.wait != null) rows.push(['Across', 'about ' + clock(b.eta + b.wait * 60)]);
   if (b.leave) rows.push([(LANG === 'es' ? 'Sal a las ' : 'Leave at ') + clock(b.leave.d * 60), LANG === 'es' ? 'normalmente unos ' + fmtTime(b.leave.wait * 60) + ' en la fila' : 'usually about ' + fmtTime(b.leave.wait * 60) + ' in line']);
   if (b.yours && !short) rows.push([laneWait(b.yours.lane), waitOf(b.yours.wait)]);
