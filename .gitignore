@@ -26,3 +26,4 @@ dist-ssr
 *.sw?
 __pycache__/
 tests/map/_shot.mjs
+public/quakes/data.json

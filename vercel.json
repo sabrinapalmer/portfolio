@@ -21,6 +21,14 @@
       "destination": "/workout/index.html"
     },
     {
+      "source": "/quakes",
+      "destination": "/quakes/index.html"
+    },
+    {
+      "source": "/quakes/data.json",
+      "destination": "https://raw.githubusercontent.com/sabrinapalmer/portfolio/quakes-data/data.json"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://brinamaps.com/api/:path*"
     },
@@ -51,5 +59,10 @@
       "destination": "https://brinamaps.com/map/:path*",
       "permanent": false
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "quakes-data": false
+    }
+  }
 }
