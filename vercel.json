@@ -21,6 +21,10 @@
       "destination": "https://raw.githubusercontent.com/sabrinapalmer/portfolio/quakes-data/data.json"
     },
     {
+      "source": "/quakes/live/:file",
+      "destination": "https://raw.githubusercontent.com/sabrinapalmer/portfolio/quakes-data/:file"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://brinamaps.com/api/:path*"
     },

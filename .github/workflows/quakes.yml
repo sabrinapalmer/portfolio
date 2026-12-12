@@ -1,5 +1,6 @@
 name: Quakes data
-# Builds the data file for sabrinapalmer.com/quakes: the last year of magnitude 2.5+ earthquakes from the USGS catalog.
+# Builds the data files for sabrinapalmer.com/quakes: the last year of magnitude 2.5+ earthquakes (USGS), satellite fire
+# and volcanic-heat detections (NASA FIRMS, optional FIRMS_KEY secret for the full year) and the volcano list (Smithsonian).
 # The file is force-pushed as the only commit on the `quakes-data` branch (so the repo doesn't grow by a megabyte a
 # day), and vercel.json serves it at /quakes/data.json straight from that branch. No site redeploy is needed.
 # Runs daily, on demand from the Actions tab, and whenever the build script or this workflow changes.
@@ -19,24 +20,38 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Start from the last published files
+        # so a source that fails today leaves yesterday's layer in place, and the fire cache carries over
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          git fetch -q --depth=1 origin quakes-data && git --work-tree="$RUNNER_TEMP/out" checkout FETCH_HEAD -- . && git reset -q || echo "no previous data branch"
+          ls -la "$RUNNER_TEMP/out"
       - name: Fetch and pack a year of quakes
         env:
           QUAKE_OUT: ${{ runner.temp }}/out/data.json
         run: node scripts/quakes/build.mjs
+      - name: Fires and volcanic heat (NASA FIRMS + Smithsonian volcanoes)
+        continue-on-error: true
+        env:
+          OUT_DIR: ${{ runner.temp }}/out
+          FIRMS_KEY: ${{ secrets.FIRMS_KEY }}
+        run: |
+          if [ -n "$FIRMS_KEY" ]; then echo "FIRMS_KEY is set"; else echo "::warning::FIRMS_KEY secret not set: fire layer covers only the last 7 days"; fi
+          node scripts/quakes/fires.mjs
       - name: Publish to the quakes-data branch
         working-directory: ${{ runner.temp }}/out
         run: |
-          git init -q -b quakes-data
+          rm -rf .git && git init -q -b quakes-data
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           printf '# Quakes data\n\nBuilt daily by .github/workflows/quakes.yml on the default branch. Do not edit; every run replaces this branch.\nSource: U.S. Geological Survey earthquake catalog (public domain).\n' > README.md
-          git add data.json README.md
+          git add -A
           git commit -q -m "Quakes data $(date -u +%Y-%m-%d)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" quakes-data
           echo "::notice::published $(node -p 'require("./data.json").count') quakes"
