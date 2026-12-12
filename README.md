@@ -35,8 +35,15 @@ npm run build
 
 ## Quakes data pipeline
 
-`/quakes` reads `/quakes/data.json`, which `vercel.json` proxies from the `quakes-data` branch. That branch is
-rebuilt daily by `.github/workflows/quakes.yml`, which runs `scripts/quakes/build.mjs` (the last 365 days of
-magnitude 2.5+ earthquakes from the USGS catalog, packed as integer arrays, ~0.8 MB) and force-pushes it as a single
-commit, so the repo doesn't grow. Run it by hand from the Actions tab, or locally with `node scripts/quakes/build.mjs`
-(writes `public/quakes/data.json`, which is git-ignored). `land.json` and `plates.json` beside the page are static.
+`/quakes` reads its data from `/quakes/live/<file>`, which `vercel.json` proxies from the `quakes-data` branch. That
+branch is rebuilt daily by `.github/workflows/quakes.yml` and force-pushed as a single commit, so the repo doesn't grow:
+
+- `data.json`: last 365 days of magnitude 2.5+ earthquakes (USGS), from `scripts/quakes/build.mjs`.
+- `fires.json`, `volcanoes.json`, `fires-cache.json.gz`: from `scripts/quakes/fires.mjs`. Satellite fire detections
+  (NASA FIRMS, VIIRS on NOAA-20) counted per 1° square per week; detections within ~9 km of a Holocene volcano
+  (Smithsonian GVP) count as volcanic heat instead. The cache keeps per-day counts so each run only fetches what's new.
+  Without the `FIRMS_KEY` repo secret only the last 7 days are available; with it, each run backfills 60 more days.
+
+Run it by hand from the Actions tab. Locally: `node scripts/quakes/build.mjs` and
+`OUT_DIR=public/quakes node scripts/quakes/fires.mjs` (outputs are git-ignored). `land.json` and `plates.json` beside
+the page are static.

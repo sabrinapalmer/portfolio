@@ -54,10 +54,10 @@ let volc;
 try {
   const fc = JSON.parse(await getText(GVP));
   const f = fc.features.filter((x) => x.geometry && x.properties);
-  volc = { source: 'Smithsonian Institution Global Volcanism Program, Volcanoes of the World (Holocene)', name: [], country: [], lat: [], lon: [], elev: [], type: [], last: [] };
+  volc = { source: 'Smithsonian Institution Global Volcanism Program, Volcanoes of the World (Holocene)', num: [], name: [], country: [], lat: [], lon: [], elev: [], type: [], last: [] };
   for (const x of f) {
     const p = x.properties, [lon, lat] = x.geometry.coordinates;
-    volc.name.push(p.Volcano_Name); volc.country.push(p.Country || '');
+    volc.num.push(p.Volcano_Number ?? null); volc.name.push(p.Volcano_Name); volc.country.push(p.Country || '');
     volc.lat.push(Math.round(lat * 1000) / 1000); volc.lon.push(Math.round(lon * 1000) / 1000);
     volc.elev.push(p.Elevation ?? null); volc.type.push(p.Primary_Volcano_Type || '');
     volc.last.push(p.Last_Eruption_Year ?? null);
