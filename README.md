@@ -35,8 +35,8 @@ npm run build
 
 ## Quakes data pipeline
 
-`/quakes` reads its data from `/quakes/live/<file>`, which `vercel.json` proxies from the `quakes-data` branch. That
-branch is rebuilt daily by `.github/workflows/quakes.yml` and force-pushed as a single commit, so the repo doesn't grow:
+`/quakes` reads its data from `/quakes/live/<file>`, which `vercel.json` proxies from the `quakes-live` tag. That
+tag is moved daily by `.github/workflows/quakes.yml` and force-pushed as a single commit, so the repo doesn't grow:
 
 - `data.json`: last 365 days of magnitude 2.5+ earthquakes (USGS), from `scripts/quakes/build.mjs`.
 - `fires.json`, `volcanoes.json`, `fires-cache.json.gz`: from `scripts/quakes/fires.mjs`. Satellite fire detections

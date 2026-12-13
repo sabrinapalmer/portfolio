@@ -18,11 +18,11 @@
     },
     {
       "source": "/quakes/data.json",
-      "destination": "https://raw.githubusercontent.com/sabrinapalmer/portfolio/quakes-data/data.json"
+      "destination": "https://raw.githubusercontent.com/sabrinapalmer/portfolio/quakes-live/data.json"
     },
     {
       "source": "/quakes/live/:file",
-      "destination": "https://raw.githubusercontent.com/sabrinapalmer/portfolio/quakes-data/:file"
+      "destination": "https://raw.githubusercontent.com/sabrinapalmer/portfolio/quakes-live/:file"
     },
     {
       "source": "/api/:path*",
@@ -65,10 +65,5 @@
       "destination": "https://brinamaps.com/map/:path*",
       "permanent": false
     }
-  ],
-  "git": {
-    "deploymentEnabled": {
-      "quakes-data": false
-    }
-  }
+  ]
 }
