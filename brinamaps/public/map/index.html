@@ -4727,6 +4727,46 @@ function say(text, level) {
   if (!window.speechSynthesis) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = VOICE_LANG; speechSynthesis.speak(u); } catch (e) {}
 }
+// ---------- Directions spoken with the app in the background (iPhone app) ----------
+// iOS pauses this page soon after the app goes to the background or the phone locks, so it cannot decide when to
+// speak. The turns ahead are handed to the app's own voice (VoicePlugin in AppDelegate.swift) with where each prompt is
+// said: the route line, and for each turn its prompts, worded as below, at the distances below for that road's speed.
+// While this page keeps getting locations it says "alive" and does the speaking; once it has gone quiet with the app
+// in the background, the app speaks them from its own location. Each side tells the other what it already said.
+function guidePlan() {
+  if (!TTS || !TTS.plan || !nav || !nav.rt) return;
+  if ((VOICE_RANK[prefs.voice] || 0) < VOICE_RANK.brief) { TTS.endGuide().catch(() => {}); return; }
+  const rt = nav.rt, steps = rt.steps, c = rt.coords, driving = prefs.mode === 'auto' || prefs.mode === 'rig';
+  const from = Math.max(0, (nav.live && steps[nav.live.next - 1] ? steps[nav.live.next - 1].begin : 0));
+  // The line ahead, at most about 3000 points, every turn point kept
+  const turnAt = new Set(steps.map(x => x.begin)), stride = Math.max(1, Math.ceil((c.length - from) / 3000)), line = [], at = new Map();
+  for (let i = from; i < c.length; i++) if ((i - from) % stride === 0 || turnAt.has(i) || i === c.length - 1) { at.set(i, line.length / 2); line.push(+c[i][0].toFixed(6), +c[i][1].toFixed(6)); }
+  const lower = t => t.charAt(0).toLowerCase() + t.slice(1), cues = [];
+  const key = (stage, st) => { const P = c[st.begin]; return stage + ':' + P[0].toFixed(4) + ',' + P[1].toFixed(4) + ':' + (st.short || ''); };
+  steps.forEach((next, k) => {
+    if (k === 0 || next.begin < from || !at.has(next.begin)) return;
+    const into = steps[k - 1], v = into && into.time > 0 ? Math.min(40, into.length * 1609.34 / into.time) : 13, after = steps[k + 1];
+    const near = driving ? Math.max(90, v * 11) : Math.max(25, v * 10), early = Math.max(driving ? 400 : 120, v * 30), far = driving && v > 20 ? Math.max(1600, v * 75) : 0;
+    const full = withMark(next.say || next.instruction || '', '');
+    const idx = at.get(next.begin);
+    if (next.kind === 'arrive') { cues.push({ idx, at: 25, text: tr('You have arrived.'), key: key('b', next) }); return; }
+    const then = prefs.voice !== 'brief' && after && after.kind !== 'arrive' && (next.multi || next.length * 1609.34 < 250) ? ' Then ' + lower(after.short) : '';
+    const lead = near >= (driving ? 150 : 60) ? 'In ' + spokenDist(near) + ', ' : '';
+    cues.push({ idx, at: near, text: tr(prefs.voice === 'brief' ? (lead ? lead + lower(next.short) : next.short) : (lead ? lead + lower(full) : full) + then), key: key('b', next) });
+    if (prefs.voice === 'brief') return;
+    if (into.length * 1609.34 > early) cues.push({ idx, at: early, text: tr('In ' + spokenDist(early) + ', ' + lower(full)), key: key('a', next) });
+    if (far && into.length * 1609.34 > far) cues.push({ idx, at: far, text: tr('In ' + spokenDist(far) + ', ' + lower(full)), key: key('f', next) });
+  });
+  const said = Object.keys(nav.heard || {}).filter(k => Date.now() - nav.heard[k] < 900000);
+  TTS.plan({ line, cues, said, lang: VOICE_LANG, voice: prefs['voiceId_' + LANG] == null ? 'best' : prefs['voiceId_' + LANG], offText: tr('You are off the route. Open BrinaMaps for a new route.') }).catch(() => {});
+}
+let aliveSent = 0;
+function guideAlive() { if (TTS && TTS.alive && Date.now() - aliveSent > 1000) { aliveSent = Date.now(); TTS.alive().catch(() => {}); } }
+function guideSaid(keys) { if (TTS && TTS.said && keys.length) TTS.said({ keys }).catch(() => {}); }
+async function guideHeard() {   // back in the app: what the app's voice said meanwhile is not said again
+  if (!TTS || !TTS.heard || !nav) return;
+  try { const r = await TTS.heard(); nav.heard = nav.heard || {}; ((r && r.keys) || []).forEach(k => { nav.heard[k] = Date.now(); }); } catch (e) {}
+}
 // The voice picker (iPhone app): the voices installed for the app's language, best first
 async function fillVoices() {
   if (!TTS || !TTS.voices) return;
@@ -4769,7 +4809,7 @@ function parkWatch() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') {
-    if (nav) { liveSend(true); return; }
+    if (nav) { liveSend(true); guidePlan(); return; }
     clearTimeout(parkTimer); parkTimer = setTimeout(parkWatch, 45000);
     clearTimeout(nameHere.t);
     return;
@@ -4777,7 +4817,7 @@ document.addEventListener('visibilitychange', () => {
   clearTimeout(parkTimer); parkTimer = 0;
   keepAwake();
   if (watchParked) { watchParked = false; startWatch(true); }
-  if (nav) { touchDown = false; nav.touching = false; setTimeout(() => { if (nav) $('recenter').onclick(); }, 300); }
+  if (nav) { touchDown = false; nav.touching = false; setTimeout(() => { if (nav) $('recenter').onclick(); }, 300); guideHeard(); }
 });
 
 // Speed limits for the route being driven, from the open router's map matching (one request per route). Limits exist only where OpenStreetMap has them.
@@ -4927,6 +4967,7 @@ function startNav() {
 }
 function endNav(arrivedAt) {
   if (!nav) return;
+  if (TTS && TTS.endGuide) TTS.endGuide().catch(() => {});
   if (LIVE) {   // arrived: the lock screen says so for a minute; stopped early: it goes away (always asked, even mid-start)
     if (arrivedAt && liveOn) LIVE.update({ dist: '', road: '', text: tr('You have arrived.'), sym: 'mappin.circle.fill', arrive: $('navArrive').textContent, left: '', progress: 1 }).catch(() => {});
     LIVE.end({ arrived: !!arrivedAt }).catch(() => {});
@@ -5070,6 +5111,7 @@ function onFix(p) {
     refreshFromHere();
     return;
   }
+  if (!p.again) guideAlive();
   const acc = p.coords.accuracy || 0, c = nav.rt.coords;
   const s = snap(ll, p.again ? -1 : (p.coords.heading == null ? -1 : p.coords.heading), p.again ? 0 : p.coords.speed > 0 ? p.coords.speed : 0);
   // Speed, smoothed: it sets how far ahead the voice speaks and how far out the map zooms, so one odd reading moves neither
@@ -5163,6 +5205,7 @@ function onFix(p) {
 
   if (next && toNext < 3000) enrich(next, rt, cum);   // look up lanes and a landmark for the coming turn
   nav.live = { next: cur + 1, toNext };
+  if (nav.guideFor !== rt) { nav.guideFor = rt; guidePlan(); }   // a new route: the turns ahead to the iPhone's own voice
   const level = prefs.banner, extras = next ? guidance(next) : { lanes: null, laneText: '', mark: '' };
   if (nav.peek != null) { drawPeek(); }
   else {
@@ -5217,7 +5260,7 @@ function onFix(p) {
   const heardKey = stage => { const P = rt.coords[next.begin]; return stage + ':' + P[0].toFixed(4) + ',' + P[1].toFixed(4) + ':' + (next.short || ''); };
   nav.heard = nav.heard || {};
   const heard = stage => nav.heard[heardKey(stage)] && Date.now() - nav.heard[heardKey(stage)] < 900000;
-  const hear = (...stages) => stages.forEach(st => { nav.heard[heardKey(st)] = Date.now(); });
+  const hear = (...stages) => { stages.forEach(st => { nav.heard[heardKey(st)] = Date.now(); }); guideSaid(stages.map(heardKey)); };
   ['b', 'a', 'f'].forEach(st => { if (heard(st)) nav.said[cur + st] = 1; });
   const full = withMark(next.say, extras.mark) + (extras.laneText ? ' ' + extras.laneText + '.' : '');
   const lower = t => t.charAt(0).toLowerCase() + t.slice(1);
@@ -5403,7 +5446,7 @@ $('mShare').onclick = async () => {   // tell someone when you will get there, w
 // Mute for this trip only: voice comes back at your chosen level next time
 let muteFrom = null;
 const drawMute = () => { $('mMute').classList.toggle('on', !!muteFrom); $('mMute').querySelector('span').textContent = muteFrom ? 'Voice muted' : 'Mute voice'; };
-$('mMute').onclick = () => { if (muteFrom) { prefs.voice = muteFrom; muteFrom = null; } else { muteFrom = prefs.voice === 'off' ? 'standard' : prefs.voice; prefs.voice = 'off'; try { if (TTS) TTS.stop().catch(() => {}); else speechSynthesis.cancel(); } catch (e) {} } savePrefs(); drawMute(); };
+$('mMute').onclick = () => { if (muteFrom) { prefs.voice = muteFrom; muteFrom = null; } else { muteFrom = prefs.voice === 'off' ? 'standard' : prefs.voice; prefs.voice = 'off'; try { if (TTS) TTS.stop().catch(() => {}); else speechSynthesis.cancel(); } catch (e) {} } savePrefs(); drawMute(); guidePlan(); };
 $('mSettings').onclick = () => { closeSheets(); document.body.classList.add('prefs'); syncPrefs(); const h = [...$('prefs').querySelectorAll('h3')].find(x => /Voice directions/.test(x.textContent)); if (h) h.scrollIntoView({ block: 'start' }); };
 $('tripStops').onclick = () => openTrip();
 $('mTrip').onclick = () => { closeSheets(); openTrip(); };
@@ -5750,6 +5793,7 @@ document.querySelectorAll('[data-set] button').forEach(b => b.onclick = () => {
   const k = b.parentElement.dataset.set; prefs[k] = b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : b.dataset.v;
   savePrefs(); syncPrefs(); if (prefs.voice === 'off' && window.speechSynthesis) speechSynthesis.cancel();
   if (k === 'lane' && routes.length) { checkBorder(routes).then(() => draw(false)); }
+  if (k === 'voice') guidePlan();
   if (nav && here) refix();
 });
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
