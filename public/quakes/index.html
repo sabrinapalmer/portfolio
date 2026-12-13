@@ -14,7 +14,7 @@
   color-scheme:dark;
   --surface:#0a0e1c; --surface-2:#111830; --surface-3:#18213d; --land:#161e38; --land-edge:#252f55; --plate:#46538a;
   --ink:#eef1fa; --ink-2:#9aa3c0; --ink-3:#6b7497; --grid:#1f2847; --accent:#ffffff;
-  --q:#488cff; --f:#ff4880; --v:#50ebaa; --ghost:#2c355a;
+  --q:#488cff; --f:#ff4880; --v:#50ebaa; --q-lt:#9cc6ff; --f-lt:#ffa6c4; --v-lt:#b4f7d9; --ghost:#2c355a;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--surface);color:var(--ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -24,7 +24,7 @@ button,select{font:inherit}
 .home{display:inline-block;font-size:14px;text-decoration:none;opacity:.7}.home:hover{opacity:1}
 h1{margin:8px 0 2px;font-size:clamp(26px,4vw,42px);line-height:1.08;letter-spacing:-.025em;font-weight:800}
 h1 .q,h1 .v,h1 .f{-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:shimmer 6s ease-in-out infinite}
-h1 .q{background-image:linear-gradient(90deg,#9cc6ff,var(--q),#9cc6ff)} h1 .v{background-image:linear-gradient(90deg,#b4f7d9,var(--v),#b4f7d9);animation-delay:-2s} h1 .f{background-image:linear-gradient(90deg,#ffa6c4,var(--f),#ffa6c4);animation-delay:-4s}
+h1 .q{background-image:linear-gradient(90deg,var(--q-lt),var(--q),var(--q-lt))} h1 .v{background-image:linear-gradient(90deg,var(--v-lt),var(--v),var(--v-lt));animation-delay:-2s} h1 .f{background-image:linear-gradient(90deg,var(--f-lt),var(--f),var(--f-lt));animation-delay:-4s}
 @keyframes shimmer{50%{background-position:100% 0}}
 @media (prefers-reduced-motion:reduce){h1 .q,h1 .v,h1 .f{animation:none}}
 .lede{margin:0 0 16px;color:var(--ink-2);max-width:760px}
@@ -134,6 +134,16 @@ body[data-simple="1"] .adv{display:none!important}
 .next p{margin:0 0 10px;font-size:14.5px}
 .next .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .next .skip{all:unset;cursor:pointer;font-size:12.5px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
+.dots{display:inline-flex}.dots i{width:10px;height:10px;border-radius:50%;margin-right:-3px;border:1.5px solid var(--surface-2)}.dots{margin-right:6px}
+.schemes{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px}
+.schemes button{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--grid);border-radius:10px;font-size:13px}
+.schemes button:hover,.schemes button:focus-visible{border-color:var(--ink-2)}
+.schemes button[aria-pressed="true"]{border-color:#fff;background:rgba(255,255,255,.06)}
+.schemes .blob{position:relative;width:34px;height:20px;flex:none}
+.schemes .blob i{position:absolute;top:0;width:20px;height:20px;border-radius:50%;mix-blend-mode:screen}
+input[type=color]{width:44px;height:28px;border:1px solid var(--grid);border-radius:8px;background:var(--surface);padding:2px;cursor:pointer}
+.mixrow{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 8px 2px;font-size:12px;color:var(--ink-2)}
+.mixrow span{display:inline-flex;align-items:center;gap:5px}
 .deeper{margin-top:22px}
 .deeper>summary{cursor:pointer;font-weight:650;color:var(--ink-2);padding:8px 0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -189,6 +199,17 @@ body[data-simple="1"] .adv{display:none!important}
         <label class="row">Quake depth<select id="depthSel"><option value="-1">All depths</option><option value="0">Shallow (0–70 km)</option><option value="1">Intermediate (70–300 km)</option><option value="2">Deep (300+ km)</option></select></label>
         <label class="row">Replay speed<select id="speed"><option value="3">Slow</option><option value="9" selected>Normal</option><option value="30">Fast</option></select></label>
         <button class="btn small" id="reset-filters" style="align-self:flex-start;margin:4px 8px">Reset</button>
+      </div>
+    </details>
+    <details class="dd" id="dd-colors">
+      <summary><span class="dots"><i style="background:var(--q)"></i><i style="background:var(--f)"></i><i style="background:var(--v)"></i></span>Colors</summary>
+      <div class="menu">
+        <div class="schemes" id="schemes" role="group" aria-label="Color schemes"></div>
+        <div class="muted" style="margin:8px 8px 2px;font-size:12px">Or pick each one. Where layers overlap, their colors add up like light.</div>
+        <label class="row"><span><span class="sw" style="background:var(--q)"></span> Earthquakes</span><input type="color" data-color="q" value="#488cff"></label>
+        <label class="row"><span><span class="sw" style="background:var(--f)"></span> Fires</span><input type="color" data-color="f" value="#ff4880"></label>
+        <label class="row"><span><span class="sw" style="background:var(--v)"></span> Volcanic heat</span><input type="color" data-color="v" value="#50ebaa"></label>
+        <div class="mixrow" id="mixrow"></div>
       </div>
     </details>
     <label class="adv"><span class="vh">Region</span><select id="region"></select></label>
@@ -257,6 +278,25 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // One color per phenomenon. Where two are dense in the same place the colors add, like light:
 // pink + blue = violet, blue + mint = aqua, pink + mint = peach, all three = white.
 const RGB = { q: [72, 140, 255], f: [255, 72, 128], v: [80, 235, 170] };
+// Color schemes picked to mix well; any layer can also be set by hand.
+const SCHEMES = {
+  'Neon':    { q: '#488cff', f: '#ff4880', v: '#50ebaa' },
+  'Sunset':  { q: '#7a5cff', f: '#ff8a3d', v: '#ffd84a' },
+  'Reef':    { q: '#2ec5ff', f: '#ff5a6e', v: '#b6ff5c' },
+  'Aurora':  { q: '#5ad1ff', f: '#ff4fd8', v: '#7dff9b' },
+  'Ember':   { q: '#c2a8ff', f: '#ff6a2b', v: '#ffe08a' },
+  'Primary': { q: '#2f5bff', f: '#ff2f2f', v: '#2fff5b' },
+};
+const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const rgb2hex = (a) => '#' + a.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+const tint = (a, t) => a.map((v) => v + (255 - v) * t), shade = (a, t) => a.map((v) => v * (1 - t));
+// A plain name for a color, so the words on the page match whatever colors are chosen.
+function colorName(a) {
+  const [r, g, b] = a.map((v) => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d < 0.12) return mx > 0.8 ? 'white' : 'gray';
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
+  return h < 15 ? 'red' : h < 40 ? 'orange' : h < 65 ? 'yellow' : h < 150 ? 'green' : h < 195 ? 'aqua' : h < 250 ? 'blue' : h < 290 ? 'violet' : h < 335 ? 'pink' : 'red';
+}
 const NAME = { q: 'Quakes', f: 'Fires', v: 'Volcanic heat' };
 const UNIT = { q: 'quakes', f: 'fire detections', v: 'volcanic heat detections' };
 const PAIRS = { qf: ['q', 'f'], qv: ['q', 'v'], fv: ['f', 'v'], all: ['q', 'f', 'v'] };
@@ -368,6 +408,9 @@ const dayDate = (d) => new Date(start0 + d * 864e5);
 function latlon(la, lo) { return `${Math.abs(la).toFixed(1)}°${la >= 0 ? 'N' : 'S'}, ${Math.abs(lo).toFixed(1)}°${lo >= 0 ? 'E' : 'W'}`; }
 function shortPlace(p) { const c = p.lastIndexOf(', '); return c > 0 ? p.slice(c + 2) : p.replace(/^\d+ km [NSEW]+ of /, ''); }
 const placeOf = (i) => Q.named[i] ? Q.named[i][0] : latlon(Q.lat[i] / 100, Q.lon[i] / 100);
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+// "in the 30 days before the date above" etc., matching the Time shown menu
+function winPhrase(short) { return win ? `from the ${win === 7 ? 'week' : '30 days'} before ${short ? 'it' : 'the date above'}` : `from the start of the year up to ${short ? 'it' : 'the date above'}`; }
 function windowLabel(a = winStart(), b = cursor) { return `${fmtShort(new Date(start0 + a * 6e4))} – ${fmtDate(new Date(start0 + Math.min(b, endT() - 1) * 6e4))}`; }
 
 // ---------------- grid densities (rungs 2 and 3) ----------------
@@ -470,7 +513,8 @@ function dotAt(x, i, color, alpha, rScale = 1) {
   x.globalAlpha = alpha; x.fillStyle = color; x.beginPath(); x.arc(X, Y, r, 0, TAU); x.fill();
   if (r > 4 && alpha > 0.6) { x.globalAlpha = 1; x.lineWidth = 1.4; x.strokeStyle = C.surface; x.stroke(); }
 }
-const QCOL = rgb(RGB.q), QDEPTH = ['#a9cdff', '#4f8fff', '#2f4fd0'];
+let QCOL, QDEPTH;
+function deriveColors() { QCOL = rgb(RGB.q); QDEPTH = [rgb2hex(tint(RGB.q, 0.5)), rgb2hex(RGB.q), rgb2hex(shade(RGB.q, 0.35))]; sprite = null; }
 const qColor = (i) => QDEPTH[depthBand(Q.depth[i])];
 const qAlpha = (i) => Q.mag[i] >= 55 ? 0.95 : Q.mag[i] >= 45 ? 0.8 : 0.6;
 function drawGhost(full) {
@@ -504,10 +548,12 @@ function refreshFireWindow() {
   fireWin.weeks = b - a + 1; return true;
 }
 let sprite;
+deriveColors();
 function fireSprite() {
   if (sprite) return sprite; sprite = document.createElement('canvas'); sprite.width = sprite.height = 64;
   const g = sprite.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,170,200,1)'); gr.addColorStop(0.3, 'rgba(255,72,128,0.85)'); gr.addColorStop(1, 'rgba(255,72,128,0)');
+  const lt = tint(RGB.f, 0.5).map(Math.round), f = RGB.f.join(',');
+  gr.addColorStop(0, `rgba(${lt.join(',')},1)`); gr.addColorStop(0.3, `rgba(${f},0.85)`); gr.addColorStop(1, `rgba(${f},0)`);
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return sprite;
 }
 function drawFires() {
@@ -760,8 +806,8 @@ function drawBiv(a, b, mark) {
 function renderKey(markTs) {
   const k = $('key'), ex = $('explain');
   if (rung === 1) {
-    ex.innerHTML = `<p>Each mark is one thing that happened ${win ? `in the ${win === 7 ? 'past week' : 'past 30 days'} up to the date shown` : 'this year, up to the date shown'}. Gray dots are earlier quakes, so the plate edges stay visible.</p>`;
-    k.innerHTML = ['q', 'v', 'f'].filter((l) => layers[l]).map((l) => `<div class="keyrow">${swatch(l)}${{ q: 'Earthquake: bigger = stronger, lighter = shallower <span class="sw" style="background:#a9cdff"></span><span class="sw" style="background:#4f8fff"></span><span class="sw" style="background:#2f4fd0"></span>', v: 'Volcano with heat at its summit (hollow: quiet)', f: 'Fire (glow = detections that week)' }[l]}</div>`).join('') +
+    ex.innerHTML = `<p>The map shows what happened ${winPhrase()}. Press play to move that date through the year, or drag the timeline.${win ? ' Older quakes stay as gray dots, so the plate edges stay visible.' : ''}</p>`;
+    k.innerHTML = ['q', 'v', 'f'].filter((l) => layers[l]).map((l) => `<div class="keyrow">${swatch(l)}${{ q: `Earthquake: bigger = stronger, lighter = shallower ${QDEPTH.map((c) => `<span class="sw" style="background:${c}"></span>`).join('')}`, v: 'Volcano with heat at its summit (hollow: quiet)', f: 'Fire (glow = detections that week)' }[l]}</div>`).join('') +
       '<div class="keyrow"><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="#46538a" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Edge of a tectonic plate</div>';
     return;
   }
@@ -865,19 +911,19 @@ function renderGuide() {
 // ---------------- guided start ----------------
 const STEPS = [
   null,
-  { step: 'Step 1 of 5 · Earthquakes', text: () => 'Each blue dot is an earthquake from the past 30 days, replaying through the year. Watch where they land: in thin lines, not scattered. Those lines are the edges of the tectonic plates.', next: 'Add volcanoes', go: () => { layers.v = true; intro = 2; } },
-  { step: 'Step 2 of 5 · + Volcanoes', text: () => 'Green triangles are volcanoes where satellites saw heat at the summit. They sit on the same lines as the quakes: both come from plates grinding and sinking.', next: 'Add fires', go: () => { layers.f = true; intro = 3; } },
-  { step: 'Step 3 of 5 · + Fires', text: () => 'Pink glows are fires seen from space. They don’t follow the plates at all: they spread across dry land, and move with the seasons. Press play to watch them shift.', next: 'See where they overlap', go: () => { endIntro(); setRung(2); } },
+  { step: 'Step 1 of 5 · Earthquakes', text: () => `Each ${colorName(RGB.q)} dot is an earthquake. The date above moves through the year, and the map shows the quakes ${winPhrase(true)}${win ? '; older ones fade to gray' : ''}. Watch where they land: in thin lines, not scattered. Those lines are the edges of the tectonic plates.`, next: 'Add volcanoes', go: () => { layers.v = true; intro = 2; } },
+  { step: 'Step 2 of 5 · + Volcanoes', text: () => `${cap(colorName(RGB.v))} triangles are volcanoes where satellites saw heat at the summit. They sit on the same lines as the quakes: both come from plates grinding and sinking.`, next: 'Add fires', go: () => { layers.f = true; intro = 3; } },
+  { step: 'Step 3 of 5 · + Fires', text: () => `${cap(colorName(RGB.f))} glows are fires seen from space. They don’t follow the plates at all: they spread across dry land, and move with the seasons. Press play to watch them shift.`, next: 'See where they overlap', go: () => { endIntro(); setRung(2); } },
 ];
 function endIntro() { intro = 0; layers.q = layers.v = layers.f = true; delete document.body.dataset.simple; syncControls(); refresh(); }
 function renderNext() {
   const el = $('next');
   let step, text, next, go, skip = false;
   if (intro && rung === 1) { const st = STEPS[intro]; step = st.step; text = st.text(); next = st.next; go = () => { st.go(); syncControls(); refresh(); }; skip = true; }
-  else if (rung === 2) { step = 'Step 4 of 5 · Overlap'; text = 'Now step back from single events. Each square glows in the colors of what happened there; where quakes and fires share ground, the blue and pink mix to violet. Look for violet: there isn’t much.'; next = 'See the whole year at once'; go = () => setRung(3); }
+  else if (rung === 2) { step = 'Step 4 of 5 · Overlap'; text = `Now step back from single events. Each square glows in the colors of what happened there; where quakes and fires share ground, the ${colorName(RGB.q)} and ${colorName(RGB.f)} mix to ${colorName(mix([['q', 1], ['f', 1]]))}. Look for that color: there isn’t much.`; next = 'See the whole year at once'; go = () => setRung(3); }
   else if (rung === 3) { step = 'Step 5 of 5 · Patterns'; text = 'Every month side by side. Quakes look the same in each; fires move. Click any month, square or place to dig in, or change what’s compared above.'; next = ''; }
   else { el.innerHTML = ''; return; }
-  const key = step + next; if (el.dataset.key === key) return; el.dataset.key = key;
+  const key = step + next + text; if (el.dataset.key === key) return; el.dataset.key = key;
   el.innerHTML = `<div class="next"><div class="step">${step}</div><p>${text}</p><div class="row">${next ? `<button class="btn primary" id="next-go">${next} →</button>` : ''}${skip ? '<button class="skip" id="next-skip">Skip to everything</button>' : ''}</div></div>`;
   if (next) $('next-go').onclick = go;
   if (skip) $('next-skip').onclick = () => endIntro();
@@ -1060,6 +1106,32 @@ $('share').onclick = async () => { writeHash(true); try { await navigator.clipbo
 function showTip(e, html) { const t = $('tip'); t.innerHTML = html; t.style.opacity = 1; const w = t.offsetWidth, h = t.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14; t.style.left = x + 'px'; t.style.top = y + 'px'; }
 function hideTip() { $('tip').style.opacity = 0; }
 
+
+// ---------------- colors ----------------
+let scheme = 'Neon';
+function setColors(c, name, user = true) {
+  for (const l of ['q', 'f', 'v']) if (c[l] && /^#[0-9a-f]{6}$/i.test(c[l])) RGB[l] = hex2rgb(c[l]);
+  scheme = name || Object.keys(SCHEMES).find((k) => ['q', 'f', 'v'].every((l) => SCHEMES[k][l].toLowerCase() === rgb2hex(RGB[l]))) || 'Custom';
+  deriveColors();
+  const root = document.documentElement.style;
+  for (const l of ['q', 'f', 'v']) { root.setProperty('--' + l, rgb2hex(RGB[l])); root.setProperty(`--${l}-lt`, rgb2hex(tint(RGB[l], 0.5))); }
+  document.querySelectorAll('[data-color]').forEach((inp) => { inp.value = rgb2hex(RGB[inp.dataset.color]); });
+  document.querySelectorAll('#schemes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scheme === scheme)));
+  const m = (ls) => rgb(mix(ls.map((l) => [l, 0.9])));
+  $('mixrow').innerHTML = [['q', 'f'], ['q', 'v'], ['f', 'v']].map((ls) => `<span><span class="sw" style="background:${m(ls)};border-radius:2px"></span>${ls.map((l) => ({ q: 'quakes', f: 'fire', v: 'volcano' })[l]).join(' + ')}</span>`).join('');
+  miniKey = ''; $('next').dataset.key = '';
+  if (user) { try { localStorage.setItem('quakes-colors', JSON.stringify({ q: rgb2hex(RGB.q), f: rgb2hex(RGB.f), v: rgb2hex(RGB.v) })); } catch {} }
+  if (Q) refresh();
+}
+for (const [name, c] of Object.entries(SCHEMES)) {
+  const b = document.createElement('button'); b.dataset.scheme = name; b.setAttribute('aria-pressed', 'false');
+  b.innerHTML = `<span class="blob"><i style="left:0;background:${c.q}"></i><i style="left:7px;background:${c.f}"></i><i style="left:14px;background:${c.v}"></i></span>${name}`;
+  b.onclick = () => setColors(c, name);
+  $('schemes').append(b);
+}
+document.querySelectorAll('[data-color]').forEach((inp) => inp.addEventListener('input', () => setColors({ [inp.dataset.color]: inp.value })));
+try { const saved = JSON.parse(localStorage.getItem('quakes-colors') || 'null'); setColors(saved || SCHEMES.Neon, null, false); } catch { setColors(SCHEMES.Neon, 'Neon', false); }
+
 // ---------------- the view lives in the URL ----------------
 let hashTimer;
 function writeHash(now) {
@@ -1067,6 +1139,7 @@ function writeHash(now) {
   hashTimer = setTimeout(() => {
     if (!Q || !proj) return; const p = new URLSearchParams();
     p.set('r', rung); p.set('d', Math.round(cursor / DAY_MIN)); p.set('w', win);
+    if (scheme !== 'Neon') p.set('col', ['q', 'f', 'v'].map((l) => rgb2hex(RGB[l]).slice(1)).join('-'));
     if (rung > 1) { p.set('p', pair); p.set('g', grid); }
     if (zoomed()) { const c = proj.invert([(W / 2 - zt.x) / zt.k, (H / 2 - zt.y) / zt.k]); if (c) { p.set('c', `${c[0].toFixed(2)},${c[1].toFixed(2)}`); p.set('z', zt.k.toFixed(2)); } }
     if (minMag !== 25) p.set('m', minMag); if (depthSel >= 0) p.set('dep', depthSel);
@@ -1078,6 +1151,7 @@ function writeHash(now) {
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1)); if (![...p.keys()].length) return;
   if (p.has('r')) rung = [1, 2, 3].includes(+p.get('r')) ? +p.get('r') : 1;
+  if (p.has('col')) { const c = p.get('col').split('-'); if (c.length === 3) setColors({ q: '#' + c[0], f: '#' + c[1], v: '#' + c[2] }, null, false); }
   if (p.has('d')) { cursor = Math.min(endT(), Math.max(0, +p.get('d') * DAY_MIN)); hashHadTime = true; }
   if (p.has('w')) win = [0, 7, 30].includes(+p.get('w')) ? +p.get('w') : 30;
   if (p.has('p') && PAIRS[p.get('p')]) pair = p.get('p');
