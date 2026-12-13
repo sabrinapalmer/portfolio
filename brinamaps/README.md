@@ -28,7 +28,7 @@ and as an iPhone app (`ios-app/`). Built and run by Sabrina Palmer.
 | --- | --- | --- |
 | Map page | One page served at `/map`, used by the website and by the iPhone app | `public/map/index.html` |
 | Server functions | Vercel edge functions that keep keys on the server, check callers and cache answers at the edge | `api/` |
-| Route server | Self-hosted Valhalla on an Ubuntu server (Docker, Caddy): one router per region (California + Mexico, Texas, Illinois) and one for the whole US + Mexico, behind Caddy with a key | `../scripts/router/` |
+| Route server | Self-hosted Valhalla on a DigitalOcean server (Ubuntu, Docker, Caddy): one router per region (California + Mexico, Texas, Illinois) and one for the whole US + Mexico, behind Caddy with a key | `../scripts/router/` |
 | Place search | BrinaMaps' own place list from Overture Maps and OpenStreetMap, served from the route server (search, nearby, along the route, offline map squares), so search does not run on paid lookups | `../scripts/places/`, `api/places.js` |
 | Fallback | Geoapify for search and for trips no region covers | `api/geo.js` |
 | iPhone app | Capacitor shell with native location, voice, keep-awake, Live Activities and in-app purchases | `../ios-app/` |
@@ -48,7 +48,7 @@ days on the route server.
 ## Status
 
 - Website: live at brinamaps.com.
-- iPhone app: built and run on an iPhone. Not on the App Store yet.
+- iPhone app: built and run on an iPhone, and submitted to the App Store. Not on the App Store yet.
 - CarPlay: code in place, switched off until Apple grants the CarPlay navigation entitlement (see `ios-app/README.md`).
 
 ## Deploy
