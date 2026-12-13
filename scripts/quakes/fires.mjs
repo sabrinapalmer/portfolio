@@ -6,7 +6,7 @@
 // week. Low-confidence detections are dropped.
 //
 // A year of global detections is tens of millions of rows, so the work is incremental: per-day counts are kept in
-// fires-cache.json.gz (on the quakes-data branch, next to the output) and each run only fetches what's missing.
+// fires-cache.json.gz (published under the quakes-live tag, next to the output) and each run only fetches what's missing.
 //   - Always: the keyless 7-day global file, which refreshes the last week.
 //   - With FIRMS_KEY (a free FIRMS map key): fills older missing days through the area API, newest first, at most
 //     MAX_BACKFILL_DAYS per run (the workflow allows a whole year, about 75 requests; after that only new days are missing).

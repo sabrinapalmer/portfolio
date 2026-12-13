@@ -1,14 +1,16 @@
 name: Quakes data
 # Builds the data files for sabrinapalmer.com/quakes: the last year of magnitude 2.5+ earthquakes (USGS), satellite fire
 # and volcanic-heat detections (NASA FIRMS, optional FIRMS_KEY secret for the full year) and the volcano list (Smithsonian).
-# The file is force-pushed as the only commit on the `quakes-data` branch (so the repo doesn't grow by a megabyte a
-# day), and vercel.json serves it at /quakes/data.json straight from that branch. No site redeploy is needed.
+# The files are published as a single commit under the `quakes-live` tag, moved each run (so the repo doesn't grow by
+# a megabyte a day), and vercel.json serves them at /quakes/live/<file> straight from that tag. A tag, not a branch,
+# because Vercel builds a preview for every branch push, and a data-only commit has nothing to build.
 # Runs daily, on demand from the Actions tab, and whenever the build script or this workflow changes.
 on:
   workflow_dispatch:
   schedule:
     - cron: '41 6 * * *'
   push:
+    branches: ['**']   # branch pushes only: the data tag moving must not start a run
     paths:
       - 'scripts/quakes/**'
       - '.github/workflows/quakes.yml'
@@ -30,7 +32,10 @@ jobs:
         # so a source that fails today leaves yesterday's layer in place, and the fire cache carries over
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          git fetch -q --depth=1 origin quakes-data && git --work-tree="$RUNNER_TEMP/out" checkout FETCH_HEAD -- . && git reset -q || echo "no previous data branch"
+          { git fetch -q --depth=1 origin tag quakes-live && git --work-tree="$RUNNER_TEMP/out" checkout quakes-live -- . ; } \
+            || { git fetch -q --depth=1 origin quakes-data && git --work-tree="$RUNNER_TEMP/out" checkout FETCH_HEAD -- . ; } \
+            || echo "no previous data"
+          git reset -q || true
           ls -la "$RUNNER_TEMP/out"
       - name: Fetch and pack a year of quakes
         env:
@@ -45,14 +50,15 @@ jobs:
         run: |
           if [ -n "$FIRMS_KEY" ]; then echo "FIRMS_KEY is set"; else echo "::warning::FIRMS_KEY secret not set: fire layer covers only the last 7 days"; fi
           node scripts/quakes/fires.mjs
-      - name: Publish to the quakes-data branch
+      - name: Publish under the quakes-live tag
         working-directory: ${{ runner.temp }}/out
         run: |
-          rm -rf .git && git init -q -b quakes-data
+          rm -rf .git && git init -q -b data
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          printf '# Quakes data\n\nBuilt daily by .github/workflows/quakes.yml on the default branch. Do not edit; every run replaces this branch.\nSources: U.S. Geological Survey earthquake catalog (public domain); NASA FIRMS active fire data (VIIRS, NOAA-20); Smithsonian Global Volcanism Program, Volcanoes of the World.\n' > README.md
+          printf '# Quakes data\n\nBuilt daily by .github/workflows/quakes.yml on the default branch. Do not edit; every run replaces this commit.\nSources: U.S. Geological Survey earthquake catalog (public domain); NASA FIRMS active fire data (VIIRS, NOAA-20); Smithsonian Global Volcanism Program, Volcanoes of the World.\n' > README.md
           git add -A
           git commit -q -m "Quakes data $(date -u +%Y-%m-%d)"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" quakes-data
+          git tag -f quakes-live
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" refs/tags/quakes-live
           echo "::notice::published $(node -p 'require("./data.json").count') quakes"
