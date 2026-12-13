@@ -17,7 +17,8 @@ Portfolio site (React + Vite + Tailwind), deployed on Vercel from `master`.
 | `/quakes` | A Year of Earthquakes (data visualization) | `public/quakes/index.html` |
 | `/map` | Redirects to brinamaps.com | `vercel.json` |
 
-BrinaMaps lives in `brinamaps/` and `ios-app/` and deploys as its own Vercel project at brinamaps.com.
+BrinaMaps lives in `brinamaps/` and `ios-app/` and deploys as its own Vercel project at brinamaps.com. What it does and
+how it is built: `brinamaps/README.md`.
 
 ## Adding a page or link
 

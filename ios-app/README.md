@@ -2,7 +2,7 @@
 
 A native shell (Capacitor 7) around the same page the website serves at `/map`. The page detects the
 shell and switches location, voice and screen-on to native plugins so directions continue with the
-screen locked. Nothing here has been built or run on a device yet.
+screen locked. It has been built and run on an iPhone.
 
 ## First build (on the Mac)
 
