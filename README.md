@@ -14,7 +14,7 @@ Portfolio site (React + Vite + Tailwind), deployed on Vercel from `master`.
 | `/musicanalyst` | Music Analyst (Spotify export dashboard) | `public/musicanalyst.html` |
 | `/networth` | Net Worth Ledger | `public/networth/index.html` |
 | `/workout` | Workout planner | `public/workout/index.html` |
-| `/health` | Health Buddy: dashboard for exercise, food, sleep, stress and mental health | `public/health/` + `api/health-buddy.js` |
+| `/health` | Health Buddy: dashboard for exercise, food, sleep, stress and mental health | `public/health/` |
 | `/quakes` | A Year of Earthquakes (data visualization) | `public/quakes/index.html` |
 | `/map` | Redirects to brinamaps.com | `vercel.json` |
 
@@ -40,11 +40,12 @@ how it is built: `brinamaps/README.md`.
   Google Drive API; set up the consent screen (External, scope `drive.file`, then publish); create an OAuth client of type
   Web application with `https://sabrinapalmer.com` and `https://www.sabrinapalmer.com` as JavaScript origins. The ID is
   public by design. No client secret is used.
-- **AI:** `api/health-buddy.js` calls the open model gpt-oss-120b on Groq's free plan. Create a key at
-  https://console.groq.com/keys (stay on the Free plan; turn on Zero Data Retention under Data Controls) and add it to this
-  Vercel project as `GROQ_API_KEY`, marked Sensitive, for Production and Preview, then redeploy. The free allowance is shared
-  by all visitors. When it runs out, the page says so. Current limits: https://console.groq.com/settings/limits. On preview
-  deployments, opening `/api/health-buddy` runs a test question.
+- **Understanding messages:** a small model (all-MiniLM-L6-v2, int8, Apache 2.0, from
+  https://huggingface.co/Xenova/all-MiniLM-L6-v2) runs in the visitor's browser with ONNX Runtime Web (MIT). It picks the
+  closest topic; the answer itself is written in `REPLIES` in `public/health/index.html`. Nothing typed leaves the device
+  and there is no key or server. Files are in `public/health/model/`, downloaded on first use and cached.
+- To teach it new phrases, edit `scripts/health-buddy/topics.mjs` and run `node scripts/health-buddy/build.mjs`. It rebuilds
+  `topics.json` and prints how many check phrases it gets right. Look first at any line marked SAFETY.
 
 ## Develop
 

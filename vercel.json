@@ -39,6 +39,15 @@
   ],
   "headers": [
     {
+      "source": "/health/model/:file(.*\\.(?:onnx|wasm|txt))",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000"
+        }
+      ]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {

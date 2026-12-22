@@ -192,8 +192,8 @@ const STEPS=[
     <label class="chip" style="border-radius:16px"><input type="checkbox" name="noNumbers" ${p.noNumbers?"checked":""}>Leave weight, calories and food counts out of it</label>`],
   p=>[`Stress and mood`,`<fieldset><legend>What usually helps?</legend><div class="chips">${[["breath","Breathing"],["walk","Walking"],["yoga","Yoga or stretching"],["write","Writing it down"],["people","Talking to someone"],["quiet","Quiet time"],["unsure","Not sure yet"]].map(([k,l])=>chip("helps",k,l,(p.helps||[]).includes(k))).join("")}</div></fieldset>
     <fieldset><legend>Time for this on a normal day</legend><div class="chips">${[2,5,10].map(n=>chip("calmMin",n,n+" min",(p.calmMin||5)===n,"radio")).join("")}</div></fieldset>`],
-  p=>[`Talk to Buddy with AI?`,`<p>You can type things like “slept 5 hours, skipped lunch, stressed” and Buddy answers and fills in your log.</p><p>To answer, your message and a summary of your last 7 days go to an open AI model run by Groq, a US company. Notes and journal entries are never included, and this site doesn't store the conversation.</p>
-    <div class="chips">${chip("ai","yes","Use AI replies",p.ai!==false,"radio")}${chip("ai","no","No AI",p.ai===false,"radio")}</div><p class="small muted">Everything else works either way. Change it in Settings.</p>`],
+  p=>[`Let Buddy understand what you type?`,`<p>You can type things like “slept 5 hours, stressed about work”. A small AI model works out what you mean, then Buddy answers and fills in your log.</p><p>The model runs on this device. What you type is never sent anywhere. It's a one-time download of about 27 MB, the first time you use it.</p>
+    <div class="chips">${chip("ai","yes","Use it",p.ai!==false,"radio")}${chip("ai","no","Skip it",p.ai===false,"radio")}</div><p class="small muted">Everything else works either way. Change it in Settings.</p>`],
 ];
 function viewIntake(){
   draft=draft||{...P()}; const [t,body]=STEPS[step](draft), now=draft.now||{};
@@ -236,41 +236,100 @@ function nextThing(){
 /* ---------- conversation ---------- */
 let chat=[], waiting=false; try{ chat=JSON.parse(sessionStorage.getItem("sp-health-chat"))||[]; }catch(e){}
 const keepChat=()=>{ try{ sessionStorage.setItem("sp-health-chat",JSON.stringify(chat.slice(-20))); }catch(e){} };
-const CRISIS=/suicid|kill(ing)? myself|end(ing)? (my life|it all)|want(ed)? to die|wanna die|(don'?t|do not) want to (live|be here|be alive|exist)|better off (dead|without me)|no reason to live|self.?harm|(hurt|hurting|cut|cutting) myself/i;
+const CRISIS=/suicid|kill(ing)? myself|end(ing)? (my life|it all)|want(ed)? to die|wanna die|(don'?t|do not) want to (live|be here|be alive|exist)|better off (dead|without me)|no reason to live|self.?harm|(hurt|hurting|cut|cutting|burned|burning) myself|(been|started) cutting|(goodbye|suicide) (letter|note)|no way out|(not being|if i (wasn'?t|weren'?t|was not)) (here|around|alive)|tired of (being alive|living\b(?! (in|with|at|here|on|like|out)))|don'?t want to wake up/i;
 const URGENT=/chest (pain|tight)|can'?t breathe|cannot breathe|overdos|took too many|pass(ed|ing) out|faint(ed|ing)|face (is )?droop|slurred speech/i;
 const CRISIS_TEXT="I'm really glad you told me. Are you safe right now? Please talk to a person today: in the US, call or text 988, any time. Elsewhere, findahelpline.com lists free lines by country. If you might act on this or are in danger, call 911 or your local emergency number, or go to someone who can stay with you.";
-const EATING=/anorexi|bulimi|binge|bingeing|purg(e|ed|ing)\b|laxative|starv(e|ing) myself|(make|made|making) myself (throw up|vomit|sick)|threw up (my|on purpose)|haven'?t eaten (in|for) (\d+|two|three|several|a few) days/i;
+const EATING=/anorexi|bulimi|binge|bingeing|purg(e|ed|ing)\b|laxative|starv(e|ing) myself|(make|made|making) myself (throw up|vomit|sick)|threw up (my|on purpose)|(burn(ed)? off|cancel out|make up for) .{0,20}(ate|eat|eating|eaten|meal|food|breakfast|lunch|dinner|dessert|cake)|(won'?t|not going to|can'?t let myself) eat (until|tomorrow|today)|haven'?t eaten (in|for) (\d+|two|three|several|a few) days/i;
 const EATING_TEXT="Thank you for telling me. That sounds hard, and it deserves real support, more than an app can give. A doctor is a good place to start. In the US, therapists at the National Alliance for Eating Disorders answer a free helpline: 1-866-662-1235. How are you doing right now? If you feel faint, have chest pain or feel unsafe, call 911 or your local emergency number.";
-const URGENT_TEXT="This could be an emergency. Call 911 or your local emergency number now, or have someone near you call.";
+const URGENT_TEXT="This could be an emergency. Call 911 or your local emergency number now, or have someone near you call. If you hurt yourself or are thinking about it, you can also call or text 988 in the US.";
 const FIELD={sleep:["Sleep",v=>HB.fmtH(v)],sleepQ:["Sleep quality",v=>v+" of 5"],energy:["Energy",v=>v+" of 5"],mood:["Mood",v=>v+" of 5"],stress:["Stress",v=>v+" of 5"],protein:["Meals with protein",v=>v],veg:["Fruit and veg",v=>v],water:["Water",v=>v+(v===1?" glass":" glasses")],cardio_min:["Cardio",v=>v+" min"]};
+const NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,forty:40,sixty:60};
 function parseLocal(t){
+  t=t.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty)\b/gi,w=>NUM[w.toLowerCase()]).replace(/(\d) and a half/gi,"$1.5");
   const out=[], n="(\\d+(?:\\.\\d+)?)", add=(f,re,mul=1)=>{ const m=re.exec(t); if(m) out.push({field:f,value:+m[1]*mul}); };
   add("sleep",new RegExp("(?:slept|sleep)\\D{0,14}"+n+"\\s*(?:h|hours?|hrs?)?\\b","i"));
+  if(!out.length) add("sleep",new RegExp(n+"\\s*(?:h|hours?|hrs?)\\s+(?:of sleep|last night)","i"));
   ["energy","mood","stress"].forEach(f=>add(f,new RegExp(f+"\\D{0,8}([1-5])\\b","i")));
   add("water",new RegExp(n+"\\s*(?:glasses|cups)(?: of)? water","i"));
   add("cardio_min",new RegExp("(?:walk|ran|run|bik|cycl|swam|swim)\\w*\\D{0,14}"+n+"\\s*(?:m|min)","i"));
   return out.filter(x=>!(x.field==="sleep"&&x.value>16));
 }
-function context(){
-  const p=P(), h=HB.health(), nn=p.noNumbers, mv=HB.recommendMove();
-  const d=k=>{ const x=h.days[k]||{}, o={date:k,sleep_h:x.sleep,sleep_quality:x.sleepQ,energy:x.energy,mood:x.mood,stress:x.stress,moved:HB.moves(k).map(m=>`${m.name} ${m.min} min`).join(", ")||undefined,calm_sessions:(x.calm||[]).length||undefined}; if(!nn&&x.food) o.food={protein_meals:x.food.protein,fruit_veg:x.food.veg,water:x.food.water}; return o; };
-  return {scale:"1-5; stress 5 = very stressed",local_time:new Date().toLocaleString("en-US",{weekday:"long",hour:"numeric",minute:"2-digit"}),hours_until_bed:+HB.hoursToBed().toFixed(1),goals:(p.goals||[]).map(g=>HB.GOALS[g]),careful:!!p.careful,no_numbers:!!nn,go_easy_on:p.joints,diet:p.diet,food_difficulty:p.foodHard,sleep_difficulty:p.sleepIssue,what_helps:p.helps,today:d(HB.key()),previous_days:HB.lastDays(7).slice(0,-1).filter(k=>h.days[k]||HB.moves(k).length).map(d),suggested_exercise:`${mv.name}, ${mv.min} min. ${mv.why}`};
+const LIFELINE=[["https://988lifeline.org","988 Lifeline"],["https://findahelpline.com","Find a helpline"]];
+const SAFE={crisis:()=>({text:CRISIS_TEXT,links:LIFELINE}),urgent:()=>({text:URGENT_TEXT}),eating:()=>({text:EATING_TEXT,links:[["https://www.allianceforeatingdisorders.com","Eating disorder helpline"]]})};
+const PERSON=" If it ever turns into thoughts of not wanting to be here, call or text 988 (US) or use findahelpline.com.";
+const W="/workout?from=buddy", walk=[W+"&routine=walk","Brisk walk"], calmLink=["#calm","Breathe"], writeLink=["#mind","Write it down"];
+function weekSummary(){
+  const h=HB.health(), ks=HB.lastDays(7), av=f=>{ const a=ks.map(k=>(h.days[k]||{})[f]).filter(x=>x!=null); return a.length?a.reduce((x,y)=>x+y,0)/a.length:null; };
+  const sl=av("sleep"), mv=ks.reduce((n,k)=>n+HB.moveMin(k),0), real=AREAS.map(([k,n])=>({k,n,...HB.score(k)})).filter(x=>x.real).sort((a,b)=>b.v-a.v);
+  if(real.length<2) return {text:"There isn't enough logged yet to say. A few days of the check-in below is all I need."};
+  const lo=real[real.length-1];
+  return {text:`Last 7 days: ${sl!=null?`${HB.fmtH(Math.round(sl*4)/4)} of sleep a night on average, `:""}${mv} minutes of movement. Strongest: ${real[0].n}. Most room to grow: ${lo.n}.`,links:[[href(lo.k),"Open "+lo.n]]};
 }
+/* One written answer per topic. The model only picks the topic, so it can't make up health advice. */
+const REPLIES={
+  greet:["Say hello",()=>({text:"Hi. "+[nextThing().text,nextThing().sub].filter(Boolean).join(" "),links:nextThing().acts})],
+  thanks:["Thanks",()=>({text:"Any time."})],
+  help:["What Buddy can do",()=>({text:"Tell me how you slept, ate, moved or feel, and I'll add it to today and suggest one next step. You can also ask what workout fits, or how your week went. I understand simple messages, not long conversations."})],
+  privacy:["Privacy",()=>({text:`I run on this device, so what you type isn't sent anywhere. Your log is in this browser${HB.meta().email?" and in the Google Doc in your own Drive":""}.`,links:[["#settings","Settings"]]})],
+  progress:["How my week went",weekSummary],
+  next:["What to do next",()=>{ const n=nextThing(); return {text:[n.text,n.sub].filter(Boolean).join(" "),links:n.acts}; }],
+  exercise:["Which workout fits",()=>{ const m=HB.recommendMove(); return {text:`${m.name}, ${m.min} min. ${m.why}`,links:[[W,"Start"]]}; }],
+  notime:["No time",()=>({text:"Short still counts. Six minutes for your neck and shoulders, or a walk around the block, is enough for today.",links:[[W+"&routine=desk","6 minutes"],walk]})],
+  motivation:["No motivation",()=>{ const m=HB.recommendMove(); return {text:`Shrink it. Start and give yourself permission to stop after five minutes. Missing days is normal, and one session is all it takes to be back. Today's fit: ${m.name.toLowerCase()}.`,links:[[W,"Start"],[W+"&routine=desk","6 minutes instead"]]}; }],
+  sore:["Sore or stiff",()=>({text:"Soreness for one to three days after training is normal, and easy movement helps more than sitting. If it's sharp, in a joint, or getting worse, stop and get it looked at.",links:[[W+"&routine=hands","Self-massage"],[W+"&routine=yogam","Gentle yoga"]]})],
+  pain:["Something hurts",()=>({text:"Skip anything that causes that pain today. See a doctor if it's severe, swollen, came from a fall, or isn't better in a week or so. You can mark joints to go easy on and Workout will avoid them.",links:[["#start","Update go easy on"]],patch:{hurt:true}})],
+  sick:["Sick",()=>({text:"Rest today, drink plenty, and skip training while you have a fever, chest symptoms or body aches. Call a doctor if it's getting worse or you have trouble breathing.",patch:{hurt:true}})],
+  tired:["Tired",()=>{ let m=HB.recommendMove(); if(m.kind==="session") m={name:"Morning yoga flow",min:16,key:"yogam"}; const b=P().bed; return {text:`Go easier today.${b?` Aim for bed by ${fmtT(b)}, and keep caffeine before ${fmtT(addMin(b,-360))}.`:""} If you want to move: ${m.name.toLowerCase()}, ${m.min} min. If you're tired for weeks despite enough sleep, ask a doctor.`,links:[[m.key?`${W}&routine=${m.key}`:W,m.name],["#sleep","Open Sleep"]]}; }],
+  cantsleep:["Can't fall asleep",()=>({text:"If you've been awake about 20 minutes, get up, keep the lights low and do something quiet until you're sleepy. Keep the same wake time tomorrow. Slow breathing can help now.",links:[["#calm","Slow breathing"],[W+"&routine=yogae","Wind-down yoga"]]})],
+  wakenight:["Waking at night",()=>({text:"Don't check the clock. If you're still awake after about 20 minutes, get up and do something quiet in low light. Alcohol, late caffeine and an irregular wake time are common causes. If it goes on for weeks, ask a doctor about CBT-I.",links:[["#sleep","Open Sleep"],["#calm","Slow breathing"]]})],
+  caffeine:["Coffee",()=>{ const b=P().bed; return {text:`Caffeine within about six hours of bed cuts sleep.${b?` For you that means none after ${fmtT(addMin(b,-360))}.`:""} Up to about 400 mg a day, roughly four cups of coffee, is considered fine for most adults, and less if you're pregnant.`}; }],
+  stress:["Stressed",()=>({text:`That's a lot to carry. Take ${P().calmMin||5} minutes to slow your breathing, then pick the one thing that matters most today and let the rest wait.`,links:[calmLink,walk],ask:"stress"})],
+  anxious:["Anxious",()=>({text:"Slow your breathing first, then write the worry down and check what actually supports it. If worry gets in the way of your days most of the time, a therapist or doctor can really help."+PERSON,links:[calmLink,["#mind","Check a thought"]],ask:"stress"})],
+  panic:["Panic",()=>({text:"A panic attack feels awful, but it passes, usually within minutes. Feel your feet on the floor and breathe out slowly. If you have chest pain, faint, or aren't sure it's panic, call 911 or your local emergency number.",links:[["#calm","Breathe with me"]]})],
+  angry:["Angry",()=>({text:"Give it some space before you answer anyone. A brisk walk burns off the first wave, and writing the thing you want to say, unsent, helps with the rest.",links:[walk,writeLink]})],
+  low:["Feeling low",()=>({text:"I'm sorry today feels like this. Two small things often help: a few minutes outside, and telling one person how you're doing. If it lasts more than two weeks, please talk to a doctor or therapist."+PERSON,links:[writeLink,walk],ask:"mood"})],
+  lonely:["Lonely",()=>({text:"That's a hard feeling, and a common one. Is there one person you could text right now, even just to say hi? An app can't replace that."+PERSON,links:[writeLink],ask:"mood"})],
+  grief:["A loss",()=>({text:"I'm sorry. There's no right way or speed to go through this. Eating something, resting and having someone near is plenty for now."+PERSON,links:[writeLink]})],
+  good:["Something good",()=>({text:"Good. Write down what made it work, so you can find it again.",links:[["#mind","Write one line"]],ask:"mood"})],
+  eat:["What to eat",()=>{ const l=IDEAS.base[P().diet||"any"]; return {text:`An easy plate: some protein, some vegetables or fruit, something filling. For example: ${l[new Date().getHours()%l.length].toLowerCase()}.`,links:[["#food","More ideas"]]}; }],
+  snacking:["Cravings",()=>({text:"Cravings are often tiredness, stress or a meal that was too small. Nothing is off limits. If it's hunger, have a proper meal. If it's stress, try two minutes of breathing and then decide.",links:[["#food","Meal ideas"],calmLink]})],
+  skipped:["Skipped a meal",()=>({text:"Have something soon, even if it's small: yogurt and fruit, a sandwich, eggs on toast. Hold off on a hard workout until you've eaten.",links:[["#food","Meal ideas"]]})],
+  weight:["Weight",()=>({text:P().noNumbers?"You asked me to leave weight out of it, so let's stay with what feels good: regular meals, sleep and moving most days. A dietitian is the right person for anything beyond that.":"I don't set calorie or weight targets. What holds up over time is regular meals with protein and vegetables, strength training, walking and enough sleep. For a personal plan, ask a doctor or dietitian.",links:[["#food","Open Food"],[W,"Today's workout"]]})],
+  water:["Water",()=>({text:"Drink when you're thirsty and a bit more when it's hot or you train. Pale urine means you're doing fine. Have a glass now if it's been a while.",links:[["#food","Log water"]]})],
+  alcohol:["Alcohol",()=>({text:"Water, food and an easy day. Alcohol breaks up sleep, so tonight matters. If cutting down is harder than you'd like, a doctor can help. If you drink heavily every day, don't stop suddenly without one.",links:[["#sleep","Open Sleep"]]})],
+  breathe:["Slow down",()=>({text:`Let's take ${P().calmMin||5} minutes.`,links:[["#calm","Start"]]})],
+  write:["Write it down",()=>({text:"Go ahead. Entries stay in your own log.",links:[["#mind","Open the journal"]]})],
+  medical:["A health question",()=>({text:"I can't judge symptoms or test results. A doctor or nurse line can. Get help today if it's severe, sudden, or getting worse, and call 911 or your local emergency number if it feels like an emergency."})],
+  meds:["Medication",()=>({text:"I can't advise on medication or supplements. A pharmacist can, usually free and without an appointment. Don't stop or change a prescription without asking whoever prescribed it."})],
+  offtopic:["Something else",()=>({text:"That's outside what I do. I can help with exercise, food, sleep, stress and mood."})],
+};
+/* the on-device model, loaded the first time it's needed */
+let brain=null, brainState="", loadPct=0; const waitingFor=new Map(); let askId=0;
+function wake(){
+  if(brain||P().ai===false||!window.Worker) return; brainState="loading";
+  try{ brain=new Worker("/health/worker.js",{type:"module"}); }catch(e){ brainState="failed"; return; }
+  const fail=()=>{ brainState="failed"; brain?.terminate(); brain=null; waitingFor.forEach(f=>f(null)); waitingFor.clear(); };
+  brain.onerror=fail;
+  brain.onmessage=({data:d})=>{ if(d.progress!=null){ loadPct=Math.round(d.progress*100); const e=$("#loading"); if(e) e.textContent=loadText(); } else if(d.ready) brainState="ready"; else if(d.failed) fail(); else { waitingFor.get(d.id)?.(d.result); waitingFor.delete(d.id); } };
+}
+const loadText=()=>brainState==="loading"?`Getting ready, first time only. ${loadPct}%`:"Reading…";
+const meaning=t=>new Promise(ok=>{ wake(); if(!brain) return ok(null); const id=++askId; waitingFor.set(id,ok); brain.postMessage({id,text:t}); });
+
 async function send(msg){
   chat.push({me:msg}); keepChat();
   const done=o=>{ waiting=false; chat.push(o); keepChat(); drawSay(true); };
-  if(CRISIS.test(msg)) return done({text:CRISIS_TEXT,links:[["https://988lifeline.org","988 Lifeline"],["https://findahelpline.com","Find a helpline"]]});
-  if(URGENT.test(msg)) return done({text:URGENT_TEXT});
-  if(EATING.test(msg)) return done({text:EATING_TEXT,links:[["https://www.allianceforeatingdisorders.com","Eating disorder helpline"]]});
+  for(const [re,k] of [[CRISIS,"crisis"],[URGENT,"urgent"],[EATING,"eating"]]) if(re.test(msg)) return done(SAFE[k]());
   const local=parseLocal(msg);
-  if(P().ai===false) return done(local.length?{text:"Add this to today?",log:local}:{text:"AI replies are off, so I can only pick out simple facts, like “slept 6 hours”, “stress 4” or “walked 20 min”.",links:[["#settings","Settings"]]});
-  waiting=true; drawSay(true);
-  try{
-    const history=[]; chat.slice(0,-1).forEach(c=>{ if(c.me) history.push({role:"user",content:c.me}); else if(c.ai) history.push({role:"assistant",content:c.text}); });
-    const r=await fetch("/api/health-buddy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:msg,history:history.slice(-8),context:context()})});
-    if(!r.ok) throw r.status; const a=await r.json(); if(typeof a.text!=="string") throw 0;
-    done({ai:true,text:a.text,log:a.log||[],open:a.open});
-  }catch(e){ done({text:e===429?"Buddy runs on a free AI plan and the limit is used up for now. Try again later."+(local.length?" I can still add this:":"")+"":"The AI isn't answering right now."+(local.length?" I can still add this:":" Everything else still works."),log:local}); }
+  if(P().ai===false) return done(local.length?{text:"Add this to today?",log:local}:{text:"Reading messages is off, so I can only pick out simple facts, like “slept 6 hours”, “stress 4” or “walked 20 min”.",links:[["#settings","Settings"]]});
+  waiting=true; drawSay(true); const m=await meaning(msg);
+  if(!m) return done({text:"I couldn't load the part that reads messages. Check your connection and try again."+(local.length?" I can still add this:":" Everything else works."),log:local});
+  if(SAFE[m.id]) return done(SAFE[m.id]());
+  if(!m.id) return done(local.length?{text:"Add this to today?",log:local}:{text:"I'm not sure I got that. Is it one of these?",near:m.near,unsure:true});
+  answer(m.id,local,m.near);
+}
+function answer(id,local=[],near=[]){
+  waiting=false; const {patch,ask,...o}=REPLIES[id][1](); if(patch) HB.log(patch);
+  chat.push({...o,log:local,near,ask:ask&&T()[ask]==null&&!local.some(l=>l.field===ask)?ask:null}); keepChat(); drawSay(true); refreshHome();
 }
 function addLog(list){
   const p={}, food={...(T().food||{})}; let f=false;
@@ -282,9 +341,10 @@ function drawSay(scroll){
   const act=(a)=>a.map(([h,l],i)=>`<a class="btn ${i?"line":""}" href="${h}" ${/^https/.test(h)?'target="_blank" rel="noopener"':""}>${esc(l)}</a>`).join("");
   el.innerHTML = chat.length ? chat.map((c,i)=>c.me?`<p class="me">${esc(c.me)}</p>`:`<div class="stack"><p>${esc(c.text)}</p>
       ${c.log&&c.log.length?(c.added?`<p class="small muted">Added to today.</p>`:`<div class="chips">${c.log.map((x,j)=>`<label class="chip"><input type="checkbox" checked data-l="${i}:${j}">${FIELD[x.field][0]}: ${FIELD[x.field][1](x.value)}</label>`).join("")}</div><button class="btn go" data-add="${i}">Add to today</button>`):""}
-      ${c.open?`<a class="btn line" href="${href(c.open)}">Open ${AREAS.find(a=>a[0]===c.open)[1]}</a>`:""}${c.links?`<div class="row">${act(c.links)}</div>`:""}</div>`).join("")+(waiting?`<p class="muted">Thinking…</p>`:"")
+      ${c.links&&c.links.length?`<div class="row">${act(c.links)}</div>`:""}${c.ask&&i===chat.length-1&&T()[c.ask]==null?`<form class="quick" data-ask="${c.ask}">${rate("q",c.ask==="mood"?"Mood right now":"Stress right now",c.ask==="mood"?"low":"calm",c.ask==="mood"?"good":"maxed out",null,c.ask==="mood"?"mind":"calm")}</form>`:""}
+      ${c.near&&c.near.length&&i===chat.length-1?`<details ${c.unsure?"open":""}><summary class="small">${c.unsure?"Pick one":"Not what I meant"}</summary><div class="chips" style="margin-top:.6rem">${c.near.map(k=>`<button class="chip" data-topic="${k}">${REPLIES[k][0]}</button>`).join("")}<button class="chip" data-topic="crisis">I'm not okay</button></div></details>`:""}</div>`).join("")+(waiting?`<p class="muted" id="loading">${loadText()}</p>`:"")
     : `<p class="big">${esc(n.text)}</p>${n.sub?`<p>${esc(n.sub)}</p>`:""}${n.acts.length?`<div class="row">${act(n.acts)}</div>`:""}`;
-  $("#clear").hidden=!chat.length; if(scroll) el.scrollTop=el.scrollHeight;
+  $("#clear").hidden=!chat.length; if(scroll){ const m=[...el.querySelectorAll(".me")].pop(); el.scrollTop=m?m.offsetTop-el.offsetTop:el.scrollHeight; }
 }
 
 /* ---------- dashboard ---------- */
@@ -393,8 +453,8 @@ function viewSettings(){
      :HB.googleReady?`<p>Only in this browser. Connect Google to keep it in a doc in your own Drive, and to use it on more than one device.</p>${s.msg?`<p class="help">${esc(s.msg)}</p>`:""}<button class="btn" data-do="connect">Save to Google Docs</button><p class="small muted">Health Buddy can only see the doc it creates, not the rest of your Drive.</p>`
      :`<p>Only in this browser. Saving to Google Docs isn't available yet. Until then, download a backup to keep a copy.</p>`}
      <div class="row"><button class="btn line" data-do="backup">Download backup</button><label class="btn line">Load backup<input type="file" id="restore" accept="application/json" hidden></label></div></div>
-   <div class="stack"><h2>Your answers</h2><button class="btn line" data-do="redo">Change goals and answers</button><div class="chips"><label class="chip"><input type="checkbox" data-p="ai" ${p.ai!==false?"checked":""}>AI replies</label><label class="chip"><input type="checkbox" data-p="noNumbers" ${p.noNumbers?"checked":""}>Hide weight, calories and food counts</label></div>
-     <p class="small muted">With AI replies on, your message and a summary of your last 7 days go to an open AI model run by Groq. Notes and journal entries are never included.</p></div>
+   <div class="stack"><h2>Your answers</h2><button class="btn line" data-do="redo">Change goals and answers</button><div class="chips"><label class="chip"><input type="checkbox" data-p="ai" ${p.ai!==false?"checked":""}>Understand what I type</label><label class="chip"><input type="checkbox" data-p="noNumbers" ${p.noNumbers?"checked":""}>Hide weight, calories and food counts</label></div>
+     <p class="small muted">Uses a small AI model on this device (about 27 MB, downloaded once). What you type is never sent anywhere.</p></div>
    <div class="stack"><h2>Erase</h2><p>Removes everything from this browser, including Workout${m.email?", and moves your Google Doc to the trash":""}.</p><button class="btn line" data-do="erase">Erase everything</button>${m.email?`<button class="link" data-do="forget">Only erase this browser and disconnect Google</button>`:""}</div></div>${foot()}`;
 }
 
@@ -424,6 +484,7 @@ document.addEventListener("input",e=>{ if(e.target.name?.startsWith("now_")){ re
 document.addEventListener("change",e=>{
   const t=e.target, f=t.form?.id;
   if(f==="check"&&t.type==="radio"){ HB.log({[t.name]:+t.value}); refreshHome(); }
+  if(t.form?.dataset.ask){ HB.log({[t.form.dataset.ask]:+t.value}); drawSay(true); refreshHome(); }
   if(f==="moodF"){ HB.log({mood:+t.value}); render(); }
   if(f==="after") saveCalm(+t.value);
   if(f==="intake"&&t.name==="goals"&&$$("[name=goals]:checked").length>3){ t.checked=false; toast("Up to three."); }
@@ -437,6 +498,7 @@ document.addEventListener("click",async e=>{
   if(d.sl){ const s=T().sleep; HB.log({sleep:Math.max(0,Math.min(16,s==null?HB.sleepTarget():s+ +d.sl))}); refreshHome(); }
   if(d.fill){ const [k,n]=d.fill.split(":"), f=T().food||{}; HB.log({food:{...f,simple:false,[k]:f[k]===+n?+n-1:+n}}); render(); $(`[data-fill="${d.fill}"]`)?.focus(); }
   if(d.add!=null){ const c=chat[+d.add]; addLog(c.log.filter((_,j)=>$(`[data-l="${d.add}:${j}"]`)?.checked)); c.added=true; keepChat(); drawSay(true); refreshHome(); }
+  if(d.topic){ if(SAFE[d.topic]){ chat.push(SAFE[d.topic]()); keepChat(); drawSay(true); } else answer(d.topic); }
   if(d.deljournal&&armed(b,"Tap again to delete")){ const [k,i]=d.deljournal.split(":"); HB.log({journal:HB.day(k).journal.filter((_,j)=>j!==+i)},k); render(); }
   if(b.id==="clear"){ chat.length=0; keepChat(); drawSay(); }
   if(b.id==="save"){ if(HB.meta().email&&HB.status.state!=="saved"){ await HB.connect(); if(HB.status.state==="error") location.hash="settings"; } else location.hash="settings"; }
@@ -450,9 +512,10 @@ document.addEventListener("click",async e=>{
   if(d.do==="erase"&&armed(b,"Tap again to erase everything")){ try{ if(!(await HB.eraseAll())){ toast("Sign in to Google again first, so the doc can be moved to the trash."); return; } }catch(x){ toast("Google didn't respond, so nothing was erased."); return; } wiped(); }
   if(d.do==="forget"&&armed(b,"Tap again to confirm")){ HB.forgetLocal(); wiped(); }
 });
-function wiped(){ chat.length=0; keepChat(); draft=null; step=0; location.hash=""; render(); toast("Erased."); }
+function wiped(){ try{ caches.delete("health-buddy-model-1"); }catch(e){}  chat.length=0; keepChat(); draft=null; step=0; location.hash=""; render(); toast("Erased."); }
 const tip=$("#tip");
 document.addEventListener("pointermove",e=>{ const t=e.target.closest?.("[data-tip]"); if(!t){ tip.hidden=true; return; } tip.textContent=t.dataset.tip; tip.hidden=false; tip.style.left=Math.min(innerWidth-tip.offsetWidth-8,e.clientX+12)+"px"; tip.style.top=Math.max(8,e.clientY-tip.offsetHeight-12)+"px"; });
+document.addEventListener("focusin",e=>{ if(e.target.name==="m") wake(); });
 addEventListener("scroll",()=>tip.hidden=true,{passive:true});
 addEventListener("pageshow",e=>{ if(e.persisted) render(); });
 render();
