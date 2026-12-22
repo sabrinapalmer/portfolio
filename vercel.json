@@ -39,7 +39,7 @@
   ],
   "headers": [
     {
-      "source": "/health/model/:file(.*\\.(?:onnx|wasm|txt))",
+      "source": "/health/model/:file(.*\\.(?:part\\d+|wasm|txt))",
       "headers": [
         {
           "key": "Cache-Control",

@@ -7,7 +7,7 @@ import checks, { unseen } from "./checks.mjs";
 const dir = new URL("../../public/health/model/", import.meta.url).pathname;
 const ort = await import(pathToFileURL(dir + "ort.wasm.min.mjs"));
 ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = fs.readFileSync(dir + "ort-wasm-simd-threaded.wasm"); ort.env.logLevel = "error";
-const embed = await embedder(ort, fs.readFileSync(dir + "minilm-l6-v2-q8.onnx"), fs.readFileSync(dir + "vocab.txt", "utf8"));
+const embed = await embedder(ort, Buffer.concat(fs.readdirSync(dir).filter((f) => f.includes(".part")).sort().map((f) => fs.readFileSync(dir + f))), fs.readFileSync(dir + "vocab.txt", "utf8"));
 const out = {};
 for (const [id, list] of Object.entries(topics)) { out[id] = []; for (const t of list) { const v = await embed(t), m = Math.max(...v.map(Math.abs)); out[id].push(Buffer.from(Int8Array.from(v, (x) => Math.round((x / m) * 127)).buffer).toString("base64")); } }
 fs.writeFileSync(dir + "topics.json", JSON.stringify(out));
