@@ -13,6 +13,10 @@
       "destination": "/workout/index.html"
     },
     {
+      "source": "/health",
+      "destination": "/health/index.html"
+    },
+    {
       "source": "/quakes",
       "destination": "/quakes/index.html"
     },

@@ -58,6 +58,16 @@ const projects: Project[] = [
     links: { demo: "/musicanalyst" },
   },
   {
+    title: "Health Buddy",
+    description:
+      "One place for exercise, food, sleep, stress and mental health. It asks about your goals, suggests what fits today, " +
+      "opens Workout with the right session loaded, and answers questions with AI if you want it to.",
+    tags: ["JavaScript", "Claude", "Google Drive API", "Vercel Functions"],
+    type: "tools",
+    date: "2026-12-22",
+    links: { demo: "/health" },
+  },
+  {
     title: "Workout",
     description:
       "A dumbbell-and-mat training plan built from goals, body stats and schedule, based on NSCA and ACSM guidelines. " +

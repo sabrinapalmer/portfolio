@@ -14,6 +14,7 @@ Portfolio site (React + Vite + Tailwind), deployed on Vercel from `master`.
 | `/musicanalyst` | Music Analyst (Spotify export dashboard) | `public/musicanalyst.html` |
 | `/networth` | Net Worth Ledger | `public/networth/index.html` |
 | `/workout` | Workout planner | `public/workout/index.html` |
+| `/health` | Health Buddy: dashboard for exercise, food, sleep, stress and mental health | `public/health/` + `api/health-buddy.js` |
 | `/quakes` | A Year of Earthquakes (data visualization) | `public/quakes/index.html` |
 | `/map` | Redirects to brinamaps.com | `vercel.json` |
 
@@ -25,6 +26,23 @@ how it is built: `brinamaps/README.md`.
 - New standalone page: put it in `public/`, add a rewrite in `vercel.json`, give it a `← sabrinapalmer.com` link back to `/`.
 - List it on `/projects`: add an entry to the `projects` array in `src/pages/Projects.tsx` (`type`: `web`, `apps`, `tools` or `games`).
 - Home quick links: `src/config/links.ts`.
+
+## Health Buddy
+
+- `public/health/store.js` is the shared data layer. `/health` and `/workout` both load it. Data is saved in the browser
+  first and, if the person connects Google, in one Google Doc ("Health Buddy") in their own Drive: readable tables on top,
+  and a compressed copy at the bottom that the app reads back. The site's server never stores any of it.
+- To feed it from another page: `<script src="/health/store.js"></script>`, then `HB.log({ stress: 2 })` or
+  `HB.addCardio("Swim", 30)`. `HB.recommendMove()` returns the exercise that fits right now.
+- `/workout?from=buddy` preloads that exercise (and builds a plan from the Health Buddy answers if there isn't one).
+  `/workout?from=buddy&routine=yogae` preloads one Extras routine by key.
+- **Google Docs:** needs an OAuth client ID in `GOOGLE_CLIENT_ID` at the top of `store.js`. In Google Cloud: enable the
+  Google Drive API; set up the consent screen (External, scope `drive.file`, then publish); create an OAuth client of type
+  Web application with `https://sabrinapalmer.com` and `https://www.sabrinapalmer.com` as JavaScript origins. The ID is
+  public by design. No client secret is used.
+- **AI:** `api/health-buddy.js` calls Claude through Vercel AI Gateway with the deployment's own token. Change the model
+  with the `HEALTH_BUDDY_MODEL` env var. Per-visitor limits are best effort; set a budget in the AI Gateway dashboard for a
+  hard cap. On preview deployments, opening `/api/health-buddy` runs a test question.
 
 ## Develop
 
