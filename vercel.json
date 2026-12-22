@@ -13,6 +13,10 @@
       "destination": "/workout/index.html"
     },
     {
+      "source": "/health",
+      "destination": "/health/index.html"
+    },
+    {
       "source": "/quakes",
       "destination": "/quakes/index.html"
     },
@@ -34,6 +38,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/health/model/:file(.*\\.(?:onnx|wasm|txt))",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000"
+        }
+      ]
+    },
     {
       "source": "/sw.js",
       "headers": [

@@ -5,5 +5,6 @@ export const quickLinks = [
   { name: "Quakes", url: "/quakes" },
   { name: "Music Analyst", url: "/musicanalyst" },
   { name: "Net Worth", url: "/networth" },
+  { name: "Health Buddy", url: "/health" },
   { name: "Workout", url: "/workout" },
 ] as const;

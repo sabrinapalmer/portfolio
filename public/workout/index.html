@@ -222,7 +222,7 @@ svg.spark{width:100%;height:120px;display:block}
 <header class="hero">
   <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
   <div class="wrap">
-    <div class="top"><a class="home" href="/">← sabrinapalmer.com</a><button class="theme-btn" id="themeBtn" type="button">Theme</button></div>
+    <div class="top"><a class="home" id="homeLink" href="/">← sabrinapalmer.com</a><button class="theme-btn" id="themeBtn" type="button">Theme</button></div>
     <h1><span>Workout</span></h1>
     <p class="lead">Tell it your goals, body stats and schedule. It builds a dumbbell-and-mat plan that ramps up over the weeks, guides every session, and adjusts exercises, weights and calories from what you log.</p>
   </div>
@@ -241,6 +241,7 @@ svg.spark{width:100%;height:120px;display:block}
 <div id="run" hidden></div>
 <div id="modal" class="modal" hidden></div>
 
+<script src="/health/store.js"></script>
 <script>
 "use strict";
 /* =========================================================
@@ -349,7 +350,7 @@ function load(){
   return DEFAULT();
 }
 let saveWarned=false;
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ if(!saveWarned){ saveWarned=true; toast("This browser is blocking storage, so progress won't be kept after you close the page."); } } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); HB.touchWorkout(); }catch(e){ if(!saveWarned){ saveWarned=true; toast("This browser is blocking storage, so progress won't be kept after you close the page."); } } }
 
 /* ============ equipment ============ */
 const EQUIP = {dumbbells:"Dumbbells", chair:"Chair", bench:"Bench", step:"Step or box", counter:"Counter or sturdy table", roller:"Foam roller or ball"};
@@ -770,7 +771,9 @@ function direction(){
   if(t && w){ if(t<w-0.5) return "lose"; if(t>w+0.5) return "gain"; return "maintain"; }
   return S.profile.goal==="lose" ? "lose" : S.profile.goal==="muscle" ? "gain" : "maintain";
 }
+const noNums = () => !!HB.health().profile.noNumbers;
 function calTarget(){
+  if(noNums()) return null;
   const T=tdee(), kg=bwKg(); if(!T) return null; const d=direction();
   if(d==="lose") return {d, lo:Math.round(T-11*kg), hi:Math.round(T-5.5*kg), T, why:"a deficit for losing 0.5–1% of body weight per week"};
   if(d==="gain") return {d, lo:Math.round(T+2.75*kg), hi:Math.round(T+5.5*kg), T, why:"a small surplus for gaining 0.25–0.5% of body weight per week"};
@@ -784,6 +787,7 @@ function trend(){
   const perWeek=slope*7*864e5; return {perWeek, pct: perWeek/my*100};
 }
 function bodyAdvice(){
+  if(noNums()) return {score:null, text:""};
   const tr=trend(), d=direction();
   if(!tr) return {score:null, text:"Log your weight 2–4 times a week, at the same time of day (morning, before eating). After about 10 days the page can tell whether you're on pace and adjust."};
   const p=tr.pct, rate=`${p>0?"+":""}${round1(tr.perWeek)} ${U()}/week (${p>0?"+":""}${round1(p)}%)`;
@@ -839,18 +843,54 @@ function weekStrip(){
     h+=`<div class="${["wd",isSched(d)?"sched":"",doneOn(d)?"done":"",dayKey(d)===dayKey(now)?"today":""].join(" ")}"><span>${DAYN[d.getDay()]}</span><b>${d.getDate()}</b></div>`; }
   return h+'</div>';
 }
+/* ============ Health Buddy ============ */
+const fromBuddy = new URLSearchParams(location.search).get("from")==="buddy";
+let buddyPick = null; // set at boot: which exercise fits today, based on sleep, stress and goals
+function pickCard(){
+  const r=buddyPick; if(!r || S.active) return "";
+  return `<div class="card tint stack" id="pick"><div class="row between"><h2>${esc(r.name)}</h2><span class="chip t">~${r.min} min</span></div>
+    <p>${esc(r.why)}</p>
+    <div class="row"><button class="btn pink big" data-act="pick">Start</button><button class="btn ghost sm" data-act="nopick">Choose something else</button></div></div>`;
+}
+function startPick(){
+  const r=buddyPick; if(!r) return;
+  if(r.kind==="routine"){ startRoutine(r.key); return; }
+  startSession(); const a=A(), d=HB.day();
+  if(r.kind==="light"){ a.light=true; a.lightTouched=true; }
+  a.prep.poor = d.sleep!=null && d.sleep<6; save(); renderRun();
+}
+function bootBuddy(){
+  if(!HB.health().profile.done) return;
+  const h=$("#homeLink"); h.textContent="← Health Buddy"; h.href="/health";
+  if(fromBuddy){
+    S.tab = "today";
+    if(!S.plan){ Object.assign(S.profile, HB.workoutProfile()); buildPlan(true); toast("Plan built from your Health Buddy answers. Edit it under Plan."); }
+    save();
+  }
+  const want=new URLSearchParams(location.search).get("routine"), R=ROUTINES.find(x=>x.key===want);
+  buddyPick = R ? {kind:"routine", key:R.key, name:R.name, min:R.mins, why:R.desc} : HB.recommendMove();
+  const rt = buddyPick.kind==="routine" && ROUTINES.find(x=>x.key===buddyPick.key);
+  if(rt && routineBlocked(rt)) buddyPick=null;
+  if(!S.plan && buddyPick && buddyPick.kind!=="routine") buddyPick=null;
+  if(buddyPick && buddyPick.kind!=="routine") buddyPick.min=estimateMin(items(nextSession(),curPhase()),pairDefault());
+  if(!fromBuddy && doneOn(new Date())) buddyPick=null;
+}
+HB.on(what=>{ if(what==="remote" && $("#run").hidden){ S=load(); applyTheme(); if(EXL.length){ bootBuddy(); render(); } } });
+
 function viewToday(){
   if(S.active) return `<section class="panel"><div class="card tint stack"><p class="eyebrow">In progress</p><h2>${esc(S.active.title)}</h2><p class="muted">Started ${new Date(S.active.started).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}. Your sets so far are saved.</p><div class="row"><button class="btn pink big" data-act="resume">Resume session</button><button class="btn ghost" data-act="discard">Discard</button></div></div></section>`;
-  if(!S.plan) return `<section class="panel"><div class="card stack"><p class="eyebrow">Start here</p><h2>Set up your plan</h2><p>Tell the page about you: goals, focus areas, body stats and schedule. It builds a dumbbell-and-mat plan with a ramp-up and adjusts it after every session you log.</p><div><button class="btn pink big" data-tab-go="plan">Set up my plan</button></div></div></section>`;
+  if(!S.plan) return `<section class="panel"><div class="card stack"><p class="eyebrow">Start here</p><h2>Set up your plan</h2><p>Tell the page about you: goals, focus areas, body stats and schedule. It builds a dumbbell-and-mat plan with a ramp-up and adjusts it after every session you log.</p><div><button class="btn pink big" data-tab-go="plan">Set up my plan</button></div></div>${pickCard()}</section>`;
   const s=nextSession(), ph=curPhase(), list=items(s,ph), now=new Date(), mins=estimateMin(list,pairDefault());
   const thisWeek=S.log.filter(l=>new Date(l.d)>=weekStart()).length, cw=cardioThisWeek();
   let status;
   if(doneOn(now)) status=`<div class="note ok">Done for today. Next session: ${nextDayText()}.</div>`;
+  else if(buddyPick && buddyPick.kind!=="routine") status="";
   else if(isSched(now)) status=`<div class="note ok">Training day${S.profile.time?`, planned for ${fmtTime(S.profile.time)}`:""}.</div>`;
   else status=`<div class="note">Rest day from lifting. Good day for cardio: ${cw} of ${cardioTarget()} minutes done this week. You can still lift today if your schedule moved. <button class="link" data-tab-go="extras">Cardio, yoga and more in Extras</button></div>`;
   const msgs = S.plan.sessions.find(x=>x.key===s.key);
   const recent = S.adjust.slice(0,3);
   return `<section class="panel">
+   ${pickCard()}
    ${weekStrip()}
    <div class="card stack">
      <div class="row between"><p class="eyebrow">Week ${planWeek()+1} · ${PHASE_TXT[ph].name} phase</p><span class="chip s">${thisWeek} of ${S.profile.days.length} sessions this week</span></div>
@@ -859,12 +899,12 @@ function viewToday(){
      ${status}
      <p class="small">${PHASE_TXT[ph].text}</p>
      <div>${list.map((it,i)=>{const sl=msgs.slots[i]; return `<div class="slot"><img src="${img(it.id)}" alt="" loading="lazy"><div><b>${esc(nm(it.id))}</b> ${lvlDots(sl)}<div class="small muted">${esc(PAT[it.pat].label)}${sl.w?` · ${sl.w} ${U()}`:""}${sl.focus?" · focus":""}</div></div><span class="rx">${rxText(it.rx)}</span></div>`}).join("")}</div>
-     <div class="row"><button class="btn pink big" data-act="start">Start guided session</button><button class="btn ghost sm" data-act="skipnext">Do the other session instead</button></div>
+     <div class="row"><button class="btn ${buddyPick?"ghost":"pink"} big" data-act="start">Start guided session</button><button class="btn ghost sm" data-act="skipnext">Do the other session instead</button></div>
    </div>
    ${recent.length?`<div class="card stack"><h3>Recent adjustments</h3><ul class="plain">${recent.map(a=>`<li>${a.kind==="up"?"Up":"Back"}: ${esc(a.text)}</li>`).join("")}</ul><button class="link small" data-tab-go="score">See scorecard</button></div>`:""}
    <div class="grid g2">
      <div class="card stack"><h3>Log cardio</h3>${cardioForm()}</div>
-     <div class="card stack"><h3>Log weight</h3>${weightForm()}</div>
+     ${noNums()?"":`<div class="card stack"><h3>Log weight</h3>${weightForm()}</div>`}
    </div>
   </section>`;
 }
@@ -959,6 +999,7 @@ function viewPlan(){
   return `<section class="panel">${summary}${form}${S.plan?planCards():""}</section>`;
 }
 function calBlock(){
+  if(noNums()) return `<p class="small muted">Weight and calorie numbers are hidden, as you chose in Health Buddy. The weight fields above are optional.</p>`;
   const c=calTarget(), kg=bwKg(), t=num(S.profile.target), w=bwNow();
   if(!c) return `<p class="small muted">Add sex, age, height and weight to get a daily calorie and protein target.</p>`;
   let eta=""; if(t && w && c.d!=="maintain"){ const diff=Math.abs(w-t), fast=c.d==="lose"?0.01:0.005, slow=c.d==="lose"?0.005:0.0025; eta=`<p>Reaching ${t} ${U()} at that pace: about ${Math.round(diff/(w*fast))}–${Math.round(diff/(w*slow))} weeks.</p>`; }
@@ -1020,14 +1061,15 @@ function viewScore(){
      ${tile("Consistency",cons,`${done} of ${planned} planned sessions`)}
      ${tile("Cardio",cardioScore,`${Math.round(cMin/weeks)} of ${cardioTarget()} min/week on average`)}
      ${tile("Progression",progScore,S.log.length<3?"Needs 3+ sessions":`${ups} level-ups, ${downs} step-backs`)}
-     ${tile("Body goal",body.score,{lose:"Losing fat",gain:"Gaining",maintain:"Maintaining"}[direction()])}
+     ${noNums()?"":tile("Body goal",body.score,{lose:"Losing fat",gain:"Gaining",maintain:"Maintaining"}[direction()])}
    </div>
-   <div class="card stack"><h3>Body weight</h3>${sparkline()}<p>${body.text}</p>${calTarget()?`<p class="small muted">Current calorie target: ${calTarget().lo.toLocaleString()}–${calTarget().hi.toLocaleString()} kcal/day. Shift it by the amount above if the trend says so.</p>`:""}${weightForm()}</div>
+   ${noNums()?"":bodyCard(body)}
    <div class="card stack"><h3>Exercise levels</h3><div class="tablewrap">${levelTable()}</div></div>
    <div class="card stack"><h3>Adjustments log</h3>${S.adjust.length?`<ul class="plain">${S.adjust.slice(0,15).map(a=>`<li><span class="chip ${a.kind==="up"?"t":"p"}">${a.kind==="up"?"Up":"Back"}</span> ${esc(a.text)} <span class="small muted">${fmtDate(a.d)}</span></li>`).join("")}</ul>`:`<p class="muted">Changes appear here as you log sessions.</p>`}</div>
    <div class="card stack"><h3>Cardio</h3>${cardioForm()}${S.cardio.length?`<details><summary>Recent cardio</summary><ul class="plain">${[...S.cardio].reverse().slice(0,10).map((c,k)=>`<li>${fmtDate(c.d)}: ${esc(c.type)}, ${c.min} min <button class="link small" data-delcardio="${S.cardio.length-1-k}">delete</button></li>`).join("")}</ul></details>`:""}</div>
   </section>`;
 }
+function bodyCard(body){ return `<div class="card stack"><h3>Body weight</h3>${sparkline()}<p>${body.text}</p>${calTarget()?`<p class="small muted">Current calorie target: ${calTarget().lo.toLocaleString()}–${calTarget().hi.toLocaleString()} kcal/day. Shift it by the amount above if the trend says so.</p>`:""}${weightForm()}</div>`; }
 function e1rm(w,r){ return w>0&&r>0 ? w*(1+r/30) : 0; }
 function bestSet(id, fromEnd){
   const L = fromEnd ? [...S.log].reverse() : S.log;
@@ -1104,7 +1146,7 @@ function viewLog(){
      <div class="tablewrap"><table class="t"><tbody>${l.items.filter(i=>i.sets.length).map(i=>`<tr><td><b>${esc(nm(i.id))}</b><div class="small muted">target ${rxText(i.rx)}</div></td><td>${i.sets.map(x=>x.s!=null?`${x.s}s${x.w?` @${x.w}`:""}`:(x.w?`${x.w}×${x.r}`:`${x.r} reps`)).join(", ")}</td></tr>`).join("")}</tbody></table></div>
      ${l.note?`<p class="small"><b>Note:</b> ${esc(l.note)}</p>`:""}<button class="link small" data-dellog="${S.log.length-1-k}">Delete this entry</button></details>`).join(""):`<p class="muted">Finished sessions show up here.</p>`}</div>
    ${(S.extras.length||S.cardio.length)?`<div class="card stack"><h3>Cardio and extras</h3><ul class="plain">${[...S.extras.map(x=>({d:x.d,t:x.name,m:x.min})),...S.cardio.map(c=>({d:c.d,t:c.type,m:c.min}))].sort((a,b)=>a.d<b.d?1:-1).slice(0,20).map(x=>`<li>${fmtDate(x.d)}: ${esc(x.t)}, ${x.m} min</li>`).join("")}</ul></div>`:""}
-   <div class="card stack"><h3>Backup</h3><p class="small muted">Everything is stored in this browser only. Export a file to keep a copy or move to another device.</p>
+   <div class="card stack"><h3>Backup</h3><p class="small muted">${HB.meta().email?`Saved in this browser and in your Health Buddy Google Doc.`:`Everything is stored in this browser only. Export a file to keep a copy or move to another device.${HB.googleReady?` You can also save to a Google Doc from <a href="/health#settings">Health Buddy</a>.`:""}`}</p>
      <div class="row"><button class="btn ghost sm" data-act="export">Export backup</button><label class="btn ghost sm">Import backup<input type="file" accept="application/json" id="importF" hidden></label><button class="btn ghost sm" data-act="reset">Erase everything</button></div></div></section>`;
 }
 
@@ -1113,7 +1155,7 @@ function viewFuel(){
   const kg=bwKg(), n=(a,b,u)=>kg?`${Math.round(a*kg)}–${Math.round(b*kg)} ${u}`:null, c=calTarget(), bed=S.profile.bed;
   const card=(title,f,key,body)=>`<div class="card stack"><h2>${title}</h2>${f?facts(f):""}${key?`<p class="key">${key}</p>`:""}${body?more("Why, and examples",body):""}</div>`;
   return `<section class="panel">
-  ${!kg?`<div class="note small">Add your weight (and sex, age, height for calories) in Plan to see personal numbers here.</div>`:""}
+  ${!kg&&!noNums()?`<div class="note small">Add your weight (and sex, age, height for calories) in Plan to see personal numbers here.</div>`:""}
   ${card("Every day",[c?["Calories",`${c.lo.toLocaleString()}–${c.hi.toLocaleString()} kcal`]:null,["Protein",n(1.4,2.2,"g")||"1.4–2.2 g/kg"],["Per meal",n(0.25,0.4,"g protein")||"0.25–0.4 g/kg"],["Meals with protein","3–4, every 3–4 h"]],"",
     `<p>People who train need 1.4–2.0 g of protein per kg a day (ISSN). When losing fat, aim for the top end, up to about 2.2 g/kg, to keep muscle. Splitting it into 3–4 meals works better than one big serving.</p>${c?`<p>Calories: estimated burn ~${c.T.toLocaleString()} kcal; target is ${c.why}.</p>`:""}`)}
   ${card("Before you train",[["Meal","2–3 h before"],["Snack (if hungry)","30–60 min before"],["Water",n(5,7,"mL")?n(5,7,"mL")+", ~4 h before":"5–7 mL/kg, ~4 h before"],["Caffeine (optional)",(n(3,6,"mg")||"3–6 mg/kg")+", 60 min before"]],"",
@@ -1340,7 +1382,8 @@ function routineDone(){
 function finishRoutine(){
   const a=A(), r=ROUTINES.find(x=>x.key===a.key), mins=Math.max(1,Math.round((Date.now()-new Date(a.started))/6e4));
   if(r?.cardio) S.cardio.push({d:a.started, type:r.name, min:mins}); else S.extras.push({d:a.started, key:a.key, name:a.title, min:mins});
-  S.active=null; save(); closeRun(); toast(`${a.title}: ${mins} min saved.`);
+  buddyPick=null; S.active=null; save(); closeRun(); toast(`${a.title}: ${mins} min saved.`);
+  if(fromBuddy) setTimeout(()=>{ location.href="/health"; }, 1600);
 }
 function rpeText(v){ return ({1:"Barely anything",2:"Very easy",3:"Easy",4:"Comfortable",5:"Moderate",6:"Somewhat hard",7:"Hard",8:"Very hard",9:"Near max",10:"Max effort"})[v]; }
 function showRest(){
@@ -1418,10 +1461,10 @@ function finishSession(){
   S.log.push({d:a.started, key:a.key, title:a.title, mins:Math.max(1,Math.round((Date.now()-new Date(a.started))/6e4)), rpe, note, light:a.light, deload:a.deload, fin:finMin,
     items:a.items.map(i=>({id:i.id, pat:i.pat, rx:i.rx, sets:i.sets}))});
   const changes=adapt(a);
-  S.next++; S.active=null; save(); closeRun();
+  buddyPick=null; S.next++; S.active=null; save(); closeRun();
   openModal(`<div class="row between"><h2>Saved. Next time:</h2><button class="btn ghost sm" data-close>Close</button></div>
    ${changes.length?`<ul class="plain">${changes.map(c=>`<li><span class="chip ${c.kind==="up"?"t":c.kind==="down"?"p":""}">${c.kind==="up"?"Up":c.kind==="down"?"Easier":"Note"}</span> ${esc(c.text)}</li>`).join("")}</ul>`:`<p>No changes: same exercises and weights next time. Add a rep where you can.</p>`}
-   <button class="btn pink" data-close data-tab-go="score">See scorecard</button>`);
+   <button class="btn pink" data-close data-tab-go="score">See scorecard</button>${HB.health().profile.done?` <a class="btn ghost" href="/health">Back to Health Buddy</a>`:""}`);
 }
 function confetti(){
   if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1450,6 +1493,8 @@ document.addEventListener("click", e=>{
   const act=d.act, r=d.r;
   if(act==="build"){ readPlanForm(); formOpen=false; buildPlan(false); toast(S.log.length?"Plan updated. Levels kept.":"Plan built."); render(); return; }
   if(act==="restart"){ if(confirmInline(t,"Tap again: back to week 1")){ readPlanForm(); formOpen=false; S.plan=null; buildPlan(true); render(); } return; }
+  if(act==="pick"){ actxInit(); startPick(); return; }
+  if(act==="nopick"){ buddyPick=null; render(); return; }
   if(act==="start"){ actxInit(); startSession(); return; }
   if(act==="routine"){ actxInit(); startRoutine(d.key); return; }
   if(act==="toggleeq"){ const k=d.key, e=new Set(S.profile.equip||[]); e.has(k)?e.delete(k):e.add(k); S.profile.equip=[...e]; rebaseEquip(); save(); render(); return; }
@@ -1531,7 +1576,7 @@ function applyTheme(){ const t=S.theme; if(t) document.documentElement.setAttrib
 $("#themeBtn").addEventListener("click",()=>{ S.theme = S.theme===""?"light":S.theme==="light"?"dark":""; save(); applyTheme(); });
 applyTheme();
 fetch("/workout/exercises.json").then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(list=>{
-  list=list.concat(SYNTH); EXL=list.sort((a,b)=>a.name.localeCompare(b.name)); list.forEach(e=>EX[e.id]=e); render();
+  list=list.concat(SYNTH); EXL=list.sort((a,b)=>a.name.localeCompare(b.name)); list.forEach(e=>EX[e.id]=e); bootBuddy(); render();
   if(S.active) toast("You have a session in progress. Resume it from Today.");
 }).catch(()=>{ $("#main").innerHTML='<div class="card"><h2>Couldn\'t load the exercise list</h2><p>Check your connection and reload the page.</p></div>'; });
 </script>
