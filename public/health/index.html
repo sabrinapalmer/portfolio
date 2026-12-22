@@ -308,11 +308,11 @@ let brain=null, brainState="", loadPct=0; const waitingFor=new Map(); let askId=
 function wake(){
   if(brain||P().ai===false||!window.Worker) return; brainState="loading";
   try{ brain=new Worker("/health/worker.js",{type:"module"}); }catch(e){ brainState="failed"; return; }
-  const fail=()=>{ brainState="failed"; brain?.terminate(); brain=null; waitingFor.forEach(f=>f(null)); waitingFor.clear(); };
+  const fail=()=>{ brainState="failed"; brain?.terminate(); brain=null; waitingFor.forEach(f=>f(null)); waitingFor.clear(); drawLoad(); };
   brain.onerror=fail;
-  brain.onmessage=({data:d})=>{ if(d.progress!=null){ loadPct=Math.round(d.progress*100); const e=$("#loading"); if(e) e.textContent=loadText(); } else if(d.ready) brainState="ready"; else if(d.failed) fail(); else { waitingFor.get(d.id)?.(d.result); waitingFor.delete(d.id); } };
+  brain.onmessage=({data:d})=>{ if(d.progress!=null){ loadPct=Math.round(d.progress*100); drawLoad(); } else if(d.ready){ brainState="ready"; drawLoad(); } else if(d.failed) fail(); else { waitingFor.get(d.id)?.(d.result); waitingFor.delete(d.id); } };
 }
-const loadText=()=>brainState==="loading"?`Getting ready, first time only. ${loadPct}%`:"Reading…";
+const drawLoad=()=>{ const e=$("#dl"); if(!e) return; e.hidden=brainState!=="loading"; e.textContent=`Downloading what Buddy needs to read messages: ${loadPct}%. One time only, and it picks up where it left off.`; };
 const meaning=t=>new Promise(ok=>{ wake(); if(!brain) return ok(null); const id=++askId; waitingFor.set(id,ok); brain.postMessage({id,text:t}); });
 
 async function send(msg){
@@ -321,7 +321,15 @@ async function send(msg){
   for(const [re,k] of [[CRISIS,"crisis"],[URGENT,"urgent"],[EATING,"eating"]]) if(re.test(msg)) return done(SAFE[k]());
   const local=parseLocal(msg);
   if(P().ai===false) return done(local.length?{text:"Add this to today?",log:local}:{text:"Reading messages is off, so I can only pick out simple facts, like “slept 6 hours”, “stress 4” or “walked 20 min”.",links:[["#settings","Settings"]]});
-  waiting=true; drawSay(true); const m=await meaning(msg);
+  waiting=true; drawSay(true); const reading=meaning(msg); drawLoad();
+  const slow=await Promise.race([reading.then(()=>false),new Promise(ok=>setTimeout(()=>ok(brainState==="loading"),2500))]);
+  let hold=null;
+  if(slow){ hold={text:"I can't read messages until a one-time download finishes, so pick what's closest for now:",log:local,near:["tired","stress","low","cantsleep","sore","eat","exercise"],unsure:true}; done(hold); }
+  const m=await reading;
+  if(hold){ // answered from the menu already, or the person moved on: only speak up if it matters
+    if(!m||!m.id) return; if(SAFE[m.id]) return done(SAFE[m.id]());
+    if(chat.at(-1)!==hold||hold.added) return; chat.pop();
+  }
   if(!m) return done({text:"I couldn't load the part that reads messages. Check your connection and try again."+(local.length?" I can still add this:":" Everything else works."),log:local});
   if(SAFE[m.id]) return done(SAFE[m.id]());
   if(!m.id) return done(local.length?{text:"Add this to today?",log:local}:{text:"I'm not sure I got that. Is it one of these?",near:m.near,unsure:true});
@@ -342,9 +350,9 @@ function drawSay(scroll){
   el.innerHTML = chat.length ? chat.map((c,i)=>c.me?`<p class="me">${esc(c.me)}</p>`:`<div class="stack"><p>${esc(c.text)}</p>
       ${c.log&&c.log.length?(c.added?`<p class="small muted">Added to today.</p>`:`<div class="chips">${c.log.map((x,j)=>`<label class="chip"><input type="checkbox" checked data-l="${i}:${j}">${FIELD[x.field][0]}: ${FIELD[x.field][1](x.value)}</label>`).join("")}</div><button class="btn go" data-add="${i}">Add to today</button>`):""}
       ${c.links&&c.links.length?`<div class="row">${act(c.links)}</div>`:""}${c.ask&&i===chat.length-1&&T()[c.ask]==null?`<form class="quick" data-ask="${c.ask}">${rate("q",c.ask==="mood"?"Mood right now":"Stress right now",c.ask==="mood"?"low":"calm",c.ask==="mood"?"good":"maxed out",null,c.ask==="mood"?"mind":"calm")}</form>`:""}
-      ${c.near&&c.near.length&&i===chat.length-1?`<details ${c.unsure?"open":""}><summary class="small">${c.unsure?"Pick one":"Not what I meant"}</summary><div class="chips" style="margin-top:.6rem">${c.near.map(k=>`<button class="chip" data-topic="${k}">${REPLIES[k][0]}</button>`).join("")}<button class="chip" data-topic="crisis">I'm not okay</button></div></details>`:""}</div>`).join("")+(waiting?`<p class="muted" id="loading">${loadText()}</p>`:"")
+      ${c.near&&c.near.length&&i===chat.length-1?`<details ${c.unsure?"open":""}><summary class="small">${c.unsure?"Pick one":"Not what I meant"}</summary><div class="chips" style="margin-top:.6rem">${c.near.map(k=>`<button class="chip" data-topic="${k}">${REPLIES[k][0]}</button>`).join("")}<button class="chip" data-topic="crisis">I'm not okay</button></div></details>`:""}</div>`).join("")+(waiting?`<p class="muted" id="loading">Reading…</p>`:"")
     : `<p class="big">${esc(n.text)}</p>${n.sub?`<p>${esc(n.sub)}</p>`:""}${n.acts.length?`<div class="row">${act(n.acts)}</div>`:""}`;
-  $("#clear").hidden=!chat.length; if(scroll){ const m=[...el.querySelectorAll(".me")].pop(); el.scrollTop=m?m.offsetTop-el.offsetTop:el.scrollHeight; }
+  drawLoad(); $("#clear").hidden=!chat.length; if(scroll){ const m=[...el.querySelectorAll(".me")].pop(); el.scrollTop=m?m.offsetTop-el.offsetTop:el.scrollHeight; }
 }
 
 /* ---------- dashboard ---------- */
@@ -353,7 +361,7 @@ function viewHome(){
   return `<div class="stage">${buddy(scores(),true)}
     <div class="say"><div class="lines" id="lines" aria-live="polite"></div>
       <form class="ask" id="ask"><input type="text" name="m" maxlength="1500" autocomplete="off" aria-label="Tell Buddy" placeholder="Slept 6 hours, stressed about work"><button class="btn">Send</button></form>
-      <button class="link small" id="clear" style="justify-self:start" hidden>Clear conversation</button></div></div>
+      <p class="small muted" id="dl" hidden></p><button class="link small" id="clear" style="justify-self:start" hidden>Clear conversation</button></div></div>
   <section><h2>Today</h2><form class="check" id="check">
     <div><p style="font-weight:700;margin-bottom:.35rem">Slept</p><div class="step"><button type="button" data-sl="-0.5" aria-label="Half an hour less">−</button><output id="slOut">${s==null?"–":HB.fmtH(s)}</output><button type="button" data-sl="0.5" aria-label="Half an hour more">+</button></div></div>
     ${rate("energy","Energy","drained","full",d.energy,"move")}${rate("mood","Mood","low","good",d.mood,"mind")}${rate("stress","Stress","calm","maxed out",d.stress,"calm")}</form></section>
