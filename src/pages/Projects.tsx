@@ -62,7 +62,7 @@ const projects: Project[] = [
     description:
       "One place for exercise, food, sleep, stress and mental health. It asks about your goals, suggests what fits today, " +
       "opens Workout with the right session loaded, and answers questions with AI if you want it to.",
-    tags: ["JavaScript", "Claude", "Google Drive API", "Vercel Functions"],
+    tags: ["JavaScript", "Open AI model", "Google Drive API", "Vercel Functions"],
     type: "tools",
     date: "2026-12-22",
     links: { demo: "/health" },

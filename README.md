@@ -40,9 +40,11 @@ how it is built: `brinamaps/README.md`.
   Google Drive API; set up the consent screen (External, scope `drive.file`, then publish); create an OAuth client of type
   Web application with `https://sabrinapalmer.com` and `https://www.sabrinapalmer.com` as JavaScript origins. The ID is
   public by design. No client secret is used.
-- **AI:** `api/health-buddy.js` calls Claude through Vercel AI Gateway with the deployment's own token. Change the model
-  with the `HEALTH_BUDDY_MODEL` env var. Per-visitor limits are best effort; set a budget in the AI Gateway dashboard for a
-  hard cap. On preview deployments, opening `/api/health-buddy` runs a test question.
+- **AI:** `api/health-buddy.js` calls the open model gpt-oss-120b on Groq's free plan. Create a key at
+  https://console.groq.com/keys (stay on the Free plan; turn on Zero Data Retention under Data Controls) and add it to this
+  Vercel project as `GROQ_API_KEY`, marked Sensitive, for Production and Preview, then redeploy. The free allowance is shared
+  by all visitors. When it runs out, the page says so. Current limits: https://console.groq.com/settings/limits. On preview
+  deployments, opening `/api/health-buddy` runs a test question.
 
 ## Develop
 

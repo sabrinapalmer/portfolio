@@ -1,13 +1,14 @@
-// Health Buddy chat. Runs on Vercel, talks to Claude through Vercel AI Gateway (no API key: the deployment's own OIDC
-// token signs the call). Nothing a person sends is stored or logged here.
-const MODEL = process.env.HEALTH_BUDDY_MODEL || "anthropic/claude-haiku-5.5";
-const GATEWAY = "https://ai-gateway.vercel.sh/v1/chat/completions";
+// Health Buddy chat. Runs on Vercel and uses an open model (gpt-oss-120b) on Groq's free plan, so it can't run up a bill:
+// past the free limits Groq refuses the request and the page says so. Needs a GROQ_API_KEY env var from an account on the
+// Free plan. Nothing a person sends is stored or logged here.
+const MODEL = process.env.HEALTH_BUDDY_MODEL || "openai/gpt-oss-120b";
+const API = "https://api.groq.com/openai/v1/chat/completions";
 
 const SYSTEM = `You are Buddy, the assistant inside Health Buddy, a free general-wellness page for adults. You look at exercise, food, sleep, stress and mental health together, and connect them (for example: poor sleep, so a lighter workout today).
 
 Style: 1 to 4 short plain sentences. Direct and warm, no hype, no emoji, no markdown, no lists. Give one concrete next step at most. Use the person's data when it changes the answer and don't recite it back. Never invent data. If you don't know, ask one short question.
 
-You must answer with the "reply" tool.
+Answer as JSON with these fields:
 - text: what you say.
 - log: only facts the person just stated about today or last night, converted to the listed fields. Never guess a rating from tone alone. The person confirms each entry before it is saved, so don't claim it was saved.
 - open: the one part of the app that fits the next step, or "none". move = guided workouts, yoga, walks; sleep; food; calm = timed breathing and grounding; mind = mood, journal, reframing a thought.
@@ -27,59 +28,53 @@ Limits, always:
 const FIELDS = {
   sleep: [0, 16], sleepQ: [1, 5], energy: [1, 5], mood: [1, 5], stress: [1, 5], protein: [0, 6], veg: [0, 12], water: [0, 20], cardio_min: [1, 300],
 };
-const TOOL = {
-  type: "function",
-  function: {
-    name: "reply",
-    description: "Answer the person.",
-    parameters: {
-      type: "object",
-      properties: {
-        text: { type: "string" },
-        log: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              field: { type: "string", enum: Object.keys(FIELDS), description: "sleep = hours last night; sleepQ, energy, mood, stress = 1 to 5 (stress 5 = very stressed); protein = meals with protein today; veg = servings of fruit and vegetables; water = glasses; cardio_min = minutes of walking or cardio" },
-              value: { type: "number" },
-            },
-            required: ["field", "value"],
-          },
+const SCHEMA = {
+  type: "object",
+  properties: {
+    text: { type: "string" },
+    log: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          field: { type: "string", enum: Object.keys(FIELDS), description: "sleep = hours last night; sleepQ, energy, mood, stress = 1 to 5 (stress 5 = very stressed); protein = meals with protein today; veg = servings of fruit and vegetables; water = glasses; cardio_min = minutes of walking or cardio" },
+          value: { type: "number" },
         },
-        open: { type: "string", enum: ["none", "move", "sleep", "food", "calm", "mind"] },
+        required: ["field", "value"],
+        additionalProperties: false,
       },
-      required: ["text", "log", "open"],
     },
+    open: { type: "string", enum: ["none", "move", "sleep", "food", "calm", "mind"] },
   },
+  required: ["text", "log", "open"],
+  additionalProperties: false,
 };
 
-// Best-effort limits per running instance. The hard cap is the AI Gateway budget in the Vercel dashboard.
+// Keeps one visitor from using up the shared free allowance. Best effort, per running instance.
 const hits = new Map();
 function limited(ip) {
   const now = Date.now(), DAY = 864e5, a = (hits.get(ip) || []).filter((t) => now - t < DAY);
-  if (a.length >= 60 || a.filter((t) => now - t < 60000).length >= 8) return true;
+  if (a.length >= 25 || a.filter((t) => now - t < 60000).length >= 4) return true;
   a.push(now); hits.set(ip, a);
   if (hits.size > 5000) hits.delete(hits.keys().next().value);
   return false;
 }
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-const credential = (req) => process.env.AI_GATEWAY_API_KEY || req.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
 
-async function ask(req, message, history, context) {
-  const r = await fetch(GATEWAY, {
+async function ask(message, history, context) {
+  const r = await fetch(API, {
     method: "POST",
-    headers: { Authorization: `Bearer ${credential(req)}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: MODEL, max_tokens: 700, tools: [TOOL], tool_choice: { type: "function", function: { name: "reply" } },
+      model: MODEL, max_completion_tokens: 900, reasoning_effort: "low", include_reasoning: false,
+      response_format: { type: "json_schema", json_schema: { name: "reply", strict: true, schema: SCHEMA } },
       messages: [{ role: "system", content: SYSTEM }, ...history, { role: "user", content: `<data>${context}</data>\n\n${message}` }],
     }),
     signal: AbortSignal.timeout(25000),
   });
-  if (!r.ok) throw Object.assign(new Error("gateway " + r.status), { detail: (await r.text()).slice(0, 300) });
-  const m = (await r.json()).choices?.[0]?.message;
-  const out = m?.tool_calls?.[0] ? JSON.parse(m.tool_calls[0].function.arguments) : { text: m?.content };
+  if (!r.ok) throw Object.assign(new Error("groq " + r.status), { status: r.status, detail: (await r.text()).slice(0, 300) });
+  const out = JSON.parse((await r.json()).choices?.[0]?.message?.content || "{}");
   if (typeof out.text !== "string" || !out.text.trim()) throw new Error("empty reply");
   const log = (Array.isArray(out.log) ? out.log : []).filter((x) => FIELDS[x?.field] && Number.isFinite(x.value) && x.value >= FIELDS[x.field][0] && x.value <= FIELDS[x.field][1]).slice(0, 8);
   return { text: out.text.trim().slice(0, 1500), log, open: ["move", "sleep", "food", "calm", "mind"].includes(out.open) ? out.open : null };
@@ -90,22 +85,22 @@ export async function POST(req) {
   let sameSite = false;
   try { sameSite = !!origin && new URL(origin).host === (req.headers.get("x-forwarded-host") || req.headers.get("host")); } catch { /* bad origin */ }
   if (!sameSite) return json({ error: "forbidden" }, 403);
-  if (!credential(req)) return json({ error: "off" }, 503);
+  if (!process.env.GROQ_API_KEY) return json({ error: "off" }, 503);
   if (limited(req.headers.get("x-real-ip") || "unknown")) return json({ error: "limit" }, 429);
   let b;
   try { const raw = await req.text(); if (raw.length > 16000) return json({ error: "long" }, 413); b = JSON.parse(raw); } catch { return json({ error: "bad" }, 400); }
   const message = typeof b.message === "string" ? b.message.trim().slice(0, 1500) : "";
   if (!message) return json({ error: "bad" }, 400);
-  const history = (Array.isArray(b.history) ? b.history : []).filter((m) => ["user", "assistant"].includes(m?.role) && typeof m.content === "string" && m.content).slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }));
-  const context = JSON.stringify(b.context ?? {}).slice(0, 6000).replace(/</g, "\\u003c");
-  try { return json(await ask(req, message, history, context)); }
-  catch (e) { console.error("health-buddy:", e.message, e.detail || ""); return json({ error: "ai" }, 502); }
+  const history = (Array.isArray(b.history) ? b.history : []).filter((m) => ["user", "assistant"].includes(m?.role) && typeof m.content === "string" && m.content).slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }));
+  const context = JSON.stringify(b.context ?? {}).slice(0, 4000).replace(/</g, "\\u003c");
+  try { return json(await ask(message, history, context)); }
+  catch (e) { console.error("health-buddy:", e.message); return e.status === 429 ? json({ error: "limit" }, 429) : json({ error: "ai" }, 502); }
 }
 
 // On preview deployments only: open /api/health-buddy to check that the AI connection works.
 export async function GET(req) {
   if (process.env.VERCEL_ENV !== "preview") return json({ error: "Use POST" }, 405);
   const q = new URL(req.url).searchParams.get("q") || "I slept 5 hours and stress is a 4. What should I do today?";
-  try { return json({ ok: true, model: MODEL, q, reply: await ask(req, q.slice(0, 500), [], JSON.stringify({ goals: ["Sleep better", "Get stronger"], suggested_exercise: "Morning yoga flow, 16 min" })) }); }
-  catch (e) { return json({ ok: false, hasToken: !!credential(req), error: e.message, detail: e.detail || "" }); }
+  try { return json({ ok: true, model: MODEL, q, reply: await ask(q.slice(0, 500), [], JSON.stringify({ goals: ["Sleep better", "Get stronger"], suggested_exercise: "Morning yoga flow, 16 min" })) }); }
+  catch (e) { return json({ ok: false, hasKey: !!process.env.GROQ_API_KEY, error: e.message, detail: e.detail || "" }); }
 }

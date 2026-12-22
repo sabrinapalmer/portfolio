@@ -192,7 +192,7 @@ const STEPS=[
     <label class="chip" style="border-radius:16px"><input type="checkbox" name="noNumbers" ${p.noNumbers?"checked":""}>Leave weight, calories and food counts out of it</label>`],
   p=>[`Stress and mood`,`<fieldset><legend>What usually helps?</legend><div class="chips">${[["breath","Breathing"],["walk","Walking"],["yoga","Yoga or stretching"],["write","Writing it down"],["people","Talking to someone"],["quiet","Quiet time"],["unsure","Not sure yet"]].map(([k,l])=>chip("helps",k,l,(p.helps||[]).includes(k))).join("")}</div></fieldset>
     <fieldset><legend>Time for this on a normal day</legend><div class="chips">${[2,5,10].map(n=>chip("calmMin",n,n+" min",(p.calmMin||5)===n,"radio")).join("")}</div></fieldset>`],
-  p=>[`Talk to Buddy with AI?`,`<p>You can type things like “slept 5 hours, skipped lunch, stressed” and Buddy answers and fills in your log.</p><p>To answer, your message and a summary of your last 7 days go to Claude, an AI model, through Vercel. Notes and journal entries are never included, and this site doesn't store the conversation.</p>
+  p=>[`Talk to Buddy with AI?`,`<p>You can type things like “slept 5 hours, skipped lunch, stressed” and Buddy answers and fills in your log.</p><p>To answer, your message and a summary of your last 7 days go to an open AI model run by Groq, a US company. Notes and journal entries are never included, and this site doesn't store the conversation.</p>
     <div class="chips">${chip("ai","yes","Use AI replies",p.ai!==false,"radio")}${chip("ai","no","No AI",p.ai===false,"radio")}</div><p class="small muted">Everything else works either way. Change it in Settings.</p>`],
 ];
 function viewIntake(){
@@ -239,6 +239,8 @@ const keepChat=()=>{ try{ sessionStorage.setItem("sp-health-chat",JSON.stringify
 const CRISIS=/suicid|kill(ing)? myself|end(ing)? (my life|it all)|want(ed)? to die|wanna die|(don'?t|do not) want to (live|be here|be alive|exist)|better off (dead|without me)|no reason to live|self.?harm|(hurt|hurting|cut|cutting) myself/i;
 const URGENT=/chest (pain|tight)|can'?t breathe|cannot breathe|overdos|took too many|pass(ed|ing) out|faint(ed|ing)|face (is )?droop|slurred speech/i;
 const CRISIS_TEXT="I'm really glad you told me. Are you safe right now? Please talk to a person today: in the US, call or text 988, any time. Elsewhere, findahelpline.com lists free lines by country. If you might act on this or are in danger, call 911 or your local emergency number, or go to someone who can stay with you.";
+const EATING=/anorexi|bulimi|binge|bingeing|purg(e|ed|ing)\b|laxative|starv(e|ing) myself|(make|made|making) myself (throw up|vomit|sick)|threw up (my|on purpose)|haven'?t eaten (in|for) (\d+|two|three|several|a few) days/i;
+const EATING_TEXT="Thank you for telling me. That sounds hard, and it deserves real support, more than an app can give. A doctor is a good place to start. In the US, therapists at the National Alliance for Eating Disorders answer a free helpline: 1-866-662-1235. How are you doing right now? If you feel faint, have chest pain or feel unsafe, call 911 or your local emergency number.";
 const URGENT_TEXT="This could be an emergency. Call 911 or your local emergency number now, or have someone near you call.";
 const FIELD={sleep:["Sleep",v=>HB.fmtH(v)],sleepQ:["Sleep quality",v=>v+" of 5"],energy:["Energy",v=>v+" of 5"],mood:["Mood",v=>v+" of 5"],stress:["Stress",v=>v+" of 5"],protein:["Meals with protein",v=>v],veg:["Fruit and veg",v=>v],water:["Water",v=>v+(v===1?" glass":" glasses")],cardio_min:["Cardio",v=>v+" min"]};
 function parseLocal(t){
@@ -259,6 +261,7 @@ async function send(msg){
   const done=o=>{ waiting=false; chat.push(o); keepChat(); drawSay(true); };
   if(CRISIS.test(msg)) return done({text:CRISIS_TEXT,links:[["https://988lifeline.org","988 Lifeline"],["https://findahelpline.com","Find a helpline"]]});
   if(URGENT.test(msg)) return done({text:URGENT_TEXT});
+  if(EATING.test(msg)) return done({text:EATING_TEXT,links:[["https://www.allianceforeatingdisorders.com","Eating disorder helpline"]]});
   const local=parseLocal(msg);
   if(P().ai===false) return done(local.length?{text:"Add this to today?",log:local}:{text:"AI replies are off, so I can only pick out simple facts, like “slept 6 hours”, “stress 4” or “walked 20 min”.",links:[["#settings","Settings"]]});
   waiting=true; drawSay(true);
@@ -267,7 +270,7 @@ async function send(msg){
     const r=await fetch("/api/health-buddy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:msg,history:history.slice(-8),context:context()})});
     if(!r.ok) throw r.status; const a=await r.json(); if(typeof a.text!=="string") throw 0;
     done({ai:true,text:a.text,log:a.log||[],open:a.open});
-  }catch(e){ done({text:e===429?"That's the message limit for now. Try again later.":"The AI isn't answering right now."+(local.length?" I can still add this:":" Everything else still works."),log:local}); }
+  }catch(e){ done({text:e===429?"Buddy runs on a free AI plan and the limit is used up for now. Try again later."+(local.length?" I can still add this:":"")+"":"The AI isn't answering right now."+(local.length?" I can still add this:":" Everything else still works."),log:local}); }
 }
 function addLog(list){
   const p={}, food={...(T().food||{})}; let f=false;
@@ -391,7 +394,7 @@ function viewSettings(){
      :`<p>Only in this browser. Saving to Google Docs isn't available yet. Until then, download a backup to keep a copy.</p>`}
      <div class="row"><button class="btn line" data-do="backup">Download backup</button><label class="btn line">Load backup<input type="file" id="restore" accept="application/json" hidden></label></div></div>
    <div class="stack"><h2>Your answers</h2><button class="btn line" data-do="redo">Change goals and answers</button><div class="chips"><label class="chip"><input type="checkbox" data-p="ai" ${p.ai!==false?"checked":""}>AI replies</label><label class="chip"><input type="checkbox" data-p="noNumbers" ${p.noNumbers?"checked":""}>Hide weight, calories and food counts</label></div>
-     <p class="small muted">With AI replies on, your message and a summary of your last 7 days go to Claude through Vercel. Notes and journal entries are never included.</p></div>
+     <p class="small muted">With AI replies on, your message and a summary of your last 7 days go to an open AI model run by Groq. Notes and journal entries are never included.</p></div>
    <div class="stack"><h2>Erase</h2><p>Removes everything from this browser, including Workout${m.email?", and moves your Google Doc to the trash":""}.</p><button class="btn line" data-do="erase">Erase everything</button>${m.email?`<button class="link" data-do="forget">Only erase this browser and disconnect Google</button>`:""}</div></div>${foot()}`;
 }
 
